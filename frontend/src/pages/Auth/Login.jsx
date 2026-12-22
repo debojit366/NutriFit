@@ -1,136 +1,72 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { motion } from 'framer-motion';
-import { Eye, EyeOff, Mail, Lock, Activity } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { Eye, EyeOff, Leaf } from 'lucide-react';
+import { useAuth } from '../../context/useAuth';
 import Button from '../../components/UI/Button';
+import banner from '../../assets/nutrition-banner.jpg';
 
-const Login = () => {
+export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login, isAuthenticated } = useAuth();
-
   const { register, handleSubmit, formState: { errors } } = useForm();
 
-  if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+
+  async function onSubmit(data) {
+    setLoading(true);
+    try {
+      await login(data);
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const onSubmit = async (data) => {
-    setLoading(true);
-    const success = await login(data);
-    setLoading(false);
-    // Navigation is handled by the AuthContext
-  };
-
   return (
-    <div className="h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-sm"
-      >
-        <div className="bg-white rounded-xl shadow-lg p-6">
-          {/* Logo */}
-          <div className="text-center mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center mx-auto mb-3">
-              <Activity className="w-6 h-6 text-white" />
-            </div>
-            <h2 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-              Welcome Back
-            </h2>
-            <p className="text-gray-600 text-sm mt-1">Sign in to continue</p>
-          </div>
+    <main className="auth-layout">
+      <div className="auth-photo" style={{ backgroundImage: 'url("' + banner + '")' }} aria-hidden="true" />
+      <div className="auth-content">
+        <div className="auth-form">
+          <div className="workspace-brand auth-brand"><span className="brand-symbol"><Leaf size={22} /></span>NutriFit</div>
+          <h1>Welcome back.</h1>
+          <p className="mt-3 text-gray-600">Sign in to your NutriFit account.</p>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {/* Email */}
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-5" noValidate>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Email Address
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Mail className="h-4 w-4 text-gray-400" />
-                </div>
-                <input
-                  type="email"
-                  {...register('email', {
-                    required: 'Email is required',
-                    pattern: {
-                      value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                      message: 'Invalid email address'
-                    }
-                  })}
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-                  placeholder="your@email.com"
-                />
-              </div>
-              {errors.email && (
-                <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
-              )}
+              <label className="auth-label" htmlFor="login-email">Email address</label>
+              <input id="login-email" className="auth-input" type="email" autoComplete="email"
+                placeholder="you@example.com" aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'login-email-error' : undefined}
+                {...register('email', {
+                  required: 'Email is required',
+                  pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address' }
+                })} />
+              {errors.email && <p id="login-email-error" className="auth-error" role="alert">{errors.email.message}</p>}
             </div>
-
-            {/* Password */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Password
-              </label>
+              <label className="auth-label" htmlFor="login-password">Password</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock className="h-4 w-4 text-gray-400" />
-                </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  {...register('password', {
-                    required: 'Password is required'
-                  })}
-                  className="w-full pl-9 pr-9 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-                  placeholder="Enter your password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4 text-gray-400" />
-                  ) : (
-                    <Eye className="h-4 w-4 text-gray-400" />
-                  )}
+                <input id="login-password" className="auth-input pr-12" type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password" placeholder="Enter your password" aria-invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? 'login-password-error' : undefined}
+                  {...register('password', { required: 'Password is required' })} />
+                <button type="button" className="auth-password-toggle"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(value => !value)}>
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              {errors.password && (
-                <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
-              )}
+              {errors.password && <p id="login-password-error" className="auth-error" role="alert">{errors.password.message}</p>}
             </div>
-
-            <Button
-              type="submit"
-              loading={loading}
-              className="w-full py-2"
-              size="md"
-            >
-              Sign In
-            </Button>
+            <Button type="submit" size="lg" loading={loading} className="mt-1 w-full">Sign in</Button>
           </form>
 
-          <div className="mt-4 text-center">
-            <p className="text-gray-600 text-sm">
-              Don't have an account?{' '}
-              <Link
-                to="/register"
-                className="font-medium text-blue-600 hover:text-blue-500 transition-colors"
-              >
-                Sign up now
-              </Link>
-            </p>
-          </div>
+          <p className="mt-7 text-sm text-gray-600">
+            New to NutriFit? <Link to="/register" className="font-semibold text-green-800 hover:underline">Create an account</Link>
+          </p>
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </main>
   );
-};
-
-export default Login;
+}

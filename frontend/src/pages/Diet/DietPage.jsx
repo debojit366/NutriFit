@@ -1,32 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
+import GroceryCheck from './GroceryCheck';
+import MealSwap from './MealSwap';
+import { useState, useEffect, useCallback } from 'react';
+import { Routes, Route, Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  Plus, 
-  Utensils, 
-  Calendar, 
-  ShoppingCart, 
-  Star,
-  Clock,
-  Users,
-  Trash2,
-  Edit,
-  Eye,
-  ArrowLeft,
-  Leaf,
-  Package,
-  Beef,
-  Cookie,
-  ShoppingBag,
-  Apple,
-  Carrot,
-  Fish,
-  Milk,
-  Egg,
-  Salad,
-  Soup,
-  Wheat
-} from 'lucide-react';
+import { Plus, Utensils, Calendar, ShoppingCart, Trash2, Eye, ArrowLeft, Leaf, Package, Beef, Cookie, ShoppingBag, Apple, Carrot, Fish, Milk, Egg, Salad, Soup, Wheat } from 'lucide-react';
 import { dietAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
@@ -172,20 +149,19 @@ const DietList = () => {
   const [generating, setGenerating] = useState(false);
   const navigate = useNavigate();
 
+  const loadPlans = () => {
+    return dietAPI.getPlans().then(response => {
+      setPlans(response.data.dietPlans);
+    }).catch(error => {
+      console.error('Error loading diet plans:', error);
+    }).finally(() => {
+      setLoading(false);
+    });
+  };
+
   useEffect(() => {
     loadPlans();
   }, []);
-
-  const loadPlans = async () => {
-    try {
-      const response = await dietAPI.getPlans();
-      setPlans(response.data.dietPlans);
-    } catch (error) {
-      console.error('Error loading diet plans:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const generateNewPlan = async () => {
     setGenerating(true);
@@ -219,7 +195,7 @@ const DietList = () => {
       await dietAPI.deletePlan(id);
       setPlans(plans.filter(plan => plan._id !== id));
       toast.success('Diet plan deleted successfully');
-    } catch (error) {
+    } catch {
       toast.error('Failed to delete diet plan');
     }
   };
@@ -386,15 +362,8 @@ const DietPlanDetail = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('meals');
 
-  useEffect(() => {
-    loadPlan();
-  }, [planId]);
-
-  const loadPlan = async () => {
-    try {
-      setLoading(true);
-      console.log('Loading diet plan:', planId);
-      const response = await dietAPI.getPlan(planId);
+  const loadPlan = useCallback(() => {
+    return dietAPI.getPlan(planId).then(response => {
       console.log('Diet plan load response:', response);
 
       if (!response.data || !response.data.success) {
@@ -406,15 +375,19 @@ const DietPlanDetail = () => {
       }
 
       setPlan(response.data.dietPlan);
-    } catch (error) {
+    }).catch(error => {
       console.error('Error loading diet plan:', error);
       const errorMessage = error.response?.data?.message || error.message || 'Failed to load diet plan';
       toast.error(errorMessage);
       navigate('/diet');
-    } finally {
+    }).finally(() => {
       setLoading(false);
-    }
-  };
+    });
+  }, [navigate, planId]);
+
+  useEffect(() => {
+    loadPlan();
+  }, [loadPlan]);
 
   const calculateDailyTotals = (day) => {
     const meals = [day.breakfast, day.midMorningSnack, day.lunch, day.eveningSnack, day.dinner].filter(Boolean);
@@ -573,6 +546,7 @@ const DietPlanDetail = () => {
           {/* Tab Content */}
           {activeTab === 'meals' && (
             <div className="space-y-6">
+              <MealSwap key={planId} plan={plan} onSwap={setPlan} />
               {plan.weeklyPlan?.map((day, index) => (
                 <Card key={index}>
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">
@@ -671,10 +645,12 @@ const DietPlanDetail = () => {
                               key={index}
                               className="py-3 flex items-center justify-between"
                             >
-                              <div className="flex-1">
-                                <p className="font-medium text-gray-900">{item.item}</p>
-                                <p className="text-sm text-gray-600">{item.quantity}</p>
-                              </div>
+                              <GroceryCheck
+                                key={item._id || item.item}
+                                storageKey={['nutrifit-shopping', planId, category, item._id || index, item.item].join(':')}
+                                name={item.item}
+                                quantity={item.quantity}
+                              />
                               {item.estimatedPrice && (
                                 <span className="text-sm font-medium text-green-600 ml-4">
                                   ${item.estimatedPrice.toFixed(2)}

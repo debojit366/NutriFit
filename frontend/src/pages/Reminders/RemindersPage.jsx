@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
   Bell, 
@@ -22,11 +22,24 @@ import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
 import LoadingSpinner from '../../components/UI/LoadingSpinner';
 import { toast } from 'react-hot-toast';
-import { format } from 'date-fns';
 
 const RemindersPage = () => {
   const [reminders, setReminders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [snoozing, setSnoozing] = useState(null);
+
+  const snoozeReminder = async (id) => {
+    setSnoozing(id);
+    try {
+      const { data } = await reminderAPI.snooze(id);
+      setReminders(previous => previous.map(reminder => reminder._id === id ? data.reminder : reminder));
+      toast.success('Next email delayed by one hour.');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not snooze the reminder.');
+    } finally {
+      setSnoozing(null);
+    }
+  };
   const [showForm, setShowForm] = useState(false);
   const [editingReminder, setEditingReminder] = useState(null);
   const [formData, setFormData] = useState({
@@ -55,20 +68,19 @@ const RemindersPage = () => {
     'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'
   ];
 
+  const loadReminders = () => {
+    return reminderAPI.getAll().then(response => {
+      setReminders(response.data.reminders);
+    }).catch(error => {
+      console.error('Error loading reminders:', error);
+    }).finally(() => {
+      setLoading(false);
+    });
+  };
+
   useEffect(() => {
     loadReminders();
   }, []);
-
-  const loadReminders = async () => {
-    try {
-      const response = await reminderAPI.getAll();
-      setReminders(response.data.reminders);
-    } catch (error) {
-      console.error('Error loading reminders:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -86,7 +98,7 @@ const RemindersPage = () => {
       setEditingReminder(null);
       resetForm();
       loadReminders();
-    } catch (error) {
+    } catch {
       toast.error('Failed to save reminder');
     }
   };
@@ -98,7 +110,7 @@ const RemindersPage = () => {
       await reminderAPI.delete(id);
       setReminders(reminders.filter(r => r._id !== id));
       toast.success('Reminder deleted successfully');
-    } catch (error) {
+    } catch {
       toast.error('Failed to delete reminder');
     }
   };
@@ -110,7 +122,7 @@ const RemindersPage = () => {
         r._id === id ? { ...r, isActive: !isActive } : r
       ));
       toast.success(`Reminder ${!isActive ? 'enabled' : 'disabled'}`);
-    } catch (error) {
+    } catch {
       toast.error('Failed to update reminder');
     }
   };
@@ -119,7 +131,7 @@ const RemindersPage = () => {
     try {
       await reminderAPI.sendTest(id);
       toast.success('Test reminder sent!');
-    } catch (error) {
+    } catch {
       toast.error('Failed to send test reminder');
     }
   };
@@ -458,7 +470,7 @@ const RemindersPage = () => {
                     <div className="space-y-2 mb-4">
                       <div className="flex items-center text-sm text-gray-600">
                         <Clock className="w-4 h-4 mr-2" />
-                        <span>{reminder.time}</span>
+                        <span>{reminder.time} IST</span>
                       </div>
                       <div className="flex items-center text-sm text-gray-600">
                         <Calendar className="w-4 h-4 mr-2" />
@@ -471,6 +483,17 @@ const RemindersPage = () => {
                       </div>
                     </div>
 
+                    {reminder.isActive && reminder.preferences?.email && reminder.scheduleVersion === 1 && reminder.nextScheduled && (
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm text-gray-600">
+                          Next email {new Intl.DateTimeFormat('en-IN', {
+                            dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata'
+                          }).format(new Date(reminder.nextScheduled))} IST
+                        </span>
+                        <Button size="sm" variant="outline" disabled={snoozing !== null}
+                          onClick={() => snoozeReminder(reminder._id)}>Snooze 1 hour</Button>
+                      </div>
+                    )}
                     <div className="flex space-x-2">
                       <Button
                         size="sm"

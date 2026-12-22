@@ -1,23 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Routes, Route, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  Shield, 
-  Users, 
-  Activity, 
-  BarChart3, 
-  Server,
-  TrendingUp,
-  UserCheck,
-  UserX,
-  Eye,
-  Trash2,
-  Search,
-  Filter,
-  Download,
-  RefreshCw,
-  LogOut
-} from 'lucide-react';
+import { Shield, Users, Activity, BarChart3, Server, TrendingUp, UserCheck, UserX, Trash2, Search, Filter, RefreshCw, LogOut } from 'lucide-react';
 import { adminAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
@@ -26,7 +10,7 @@ import LoadingSpinner from '../../components/UI/LoadingSpinner';
 import { toast } from 'react-hot-toast';
 import { format } from 'date-fns';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState(null);
@@ -36,29 +20,26 @@ const AdminDashboard = () => {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
-
-  const loadDashboardData = async () => {
-    try {
-      setLoading(true);
-      const [statsRes, analyticsRes, healthRes] = await Promise.all([
-        adminAPI.getDashboardStats(),
-        adminAPI.getAnalytics({ period: '30d' }),
-        adminAPI.getSystemHealth()
-      ]);
-
+  const loadDashboardData = () => {
+    return Promise.all([
+      adminAPI.getDashboardStats(),
+      adminAPI.getAnalytics({ period: '30d' }),
+      adminAPI.getSystemHealth()
+    ]).then(([statsRes, analyticsRes, healthRes]) => {
       setStats(statsRes.data.stats);
       setAnalytics(analyticsRes.data.analytics);
       setSystemHealth(healthRes.data.systemHealth);
-    } catch (error) {
+    }).catch(error => {
       console.error('Error loading admin dashboard:', error);
       toast.error('Failed to load dashboard data');
-    } finally {
+    }).finally(() => {
       setLoading(false);
-    }
+    });
   };
+
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -100,7 +81,7 @@ const AdminDashboard = () => {
             </p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-            <Button variant="outline" onClick={loadDashboardData}>
+            <Button variant="outline" onClick={() => { setLoading(true); void loadDashboardData(); }}>
               <RefreshCw className="w-5 h-5 md:mr-2" />
               <span className="hidden md:inline">Refresh</span>
             </Button>
@@ -295,7 +276,7 @@ const AdminDashboard = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={loadDashboardData}
+                    onClick={() => { setLoading(true); void loadDashboardData(); }}
                     className="mt-3"
                   >
                     <RefreshCw className="w-4 h-4 mr-1" />
@@ -325,42 +306,29 @@ const UserManagement = () => {
     pages: 0
   });
 
+  const { page, limit } = pagination;
   useEffect(() => {
-    loadUsers();
-  }, [pagination.page, filters, searchTerm]); // Added dependencies
+    let active = true;
+    const params = {
+      page,
+      limit,
+      ...(searchTerm && { search: searchTerm }),
+      ...(filters.isActive !== '' && { isActive: filters.isActive }),
+      ...(filters.role !== '' && { role: filters.role })
+    };
+    void adminAPI.getAllUsers(params).then(({ data }) => {
+      if (active) {
+        setUsers(data.users);
+        setPagination(data.pagination);
+      }
+    }).catch(error => {
+      if (active) toast.error(error.response?.data?.message || 'Failed to load users');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [page, limit, filters, searchTerm]);
 
-  const loadUsers = async () => {
-    try {
-      setLoading(true);
-      
-      // Clean filters to remove empty values
-      const cleanedFilters = {};
-      if (filters.isActive !== '') cleanedFilters.isActive = filters.isActive;
-      if (filters.role !== '') cleanedFilters.role = filters.role;
-
-      const params = {
-        page: pagination.page,
-        limit: pagination.limit,
-        ...(searchTerm && { search: searchTerm }),
-        ...cleanedFilters
-      };
-
-      const response = await adminAPI.getAllUsers(params);
-
-      setUsers(response.data.users);
-      setPagination({
-        page: response.data.pagination.page,
-        limit: response.data.pagination.limit,
-        total: response.data.pagination.total,
-        pages: response.data.pagination.pages
-      });
-    } catch (error) {
-      console.error('Error loading users:', error);
-      toast.error(error.response?.data?.message || 'Failed to load users');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // Improved toggleUserStatus function
   const toggleUserStatus = async (userId, currentStatus) => {

@@ -1,22 +1,23 @@
-import React from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import Layout from './components/Layout/Layout';
 import LoadingSpinner from './components/UI/LoadingSpinner';
 
 // Auth pages
-import Login from './pages/Auth/Login';
-import Register from './pages/Auth/Register';
+const Login = lazy(() => import('./pages/Auth/Login'));
+const Register = lazy(() => import('./pages/Auth/Register'));
 
 // Main pages
-import Dashboard from './pages/Dashboard/Dashboard';
-import DietPage from './pages/Diet/DietPage';
-import ExercisePage from './pages/Exercise/ExercisePage';
-import HealthPage from './pages/Health/HealthPage';
-import ChatPage from './pages/Chat/ChatPage';
-import RemindersPage from './pages/Reminders/RemindersPage';
-import ProfilePage from './pages/Profile/ProfilePage';
-import AdminPage from './pages/Admin/AdminPage';
+const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
+const DietPage = lazy(() => import('./pages/Diet/DietPage'));
+const ExercisePage = lazy(() => import('./pages/Exercise/ExercisePage'));
+const HealthPage = lazy(() => import('./pages/Health/HealthPage'));
+const ChatPage = lazy(() => import('./pages/Chat/ChatPage'));
+const RemindersPage = lazy(() => import('./pages/Reminders/RemindersPage'));
+const ProfilePage = lazy(() => import('./pages/Profile/ProfilePage'));
+const AdminPage = lazy(() => import('./pages/Admin/AdminPage'));
 
 // Route protection components
 const ProtectedRoute = ({ children }) => {
@@ -65,6 +66,7 @@ function App() {
   return (
     <AuthProvider>
       <Router>
+        <Suspense fallback={<LoadingSpinner size="lg" text="Loading page..." />}>
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={
@@ -104,6 +106,7 @@ function App() {
           {/* Catch all route */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </Router>
     </AuthProvider>
   );

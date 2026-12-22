@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'framer-motion';
 
 const Card = ({ 
@@ -8,7 +7,7 @@ const Card = ({
   padding = 'p-6',
   ...props 
 }) => {
-  const baseClasses = `bg-white rounded-xl shadow-sm border border-gray-100 ${padding} ${className}`;
+  const baseClasses = `bg-white rounded-2xl shadow-[0_2px_5px_#182a2006] border border-[#e3e8df] ${padding} ${className}`;
   
   if (hover) {
     return (

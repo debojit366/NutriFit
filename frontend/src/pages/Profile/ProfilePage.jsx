@@ -1,93 +1,55 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  User, 
-  Mail, 
-  Phone, 
-  Lock, 
-  Save, 
-  Edit,
-  Camera,
-  Activity,
-  Target,
-  Calendar,
-  Settings
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { User, Lock, Save, Activity, Settings } from 'lucide-react';
+import { useAuth } from '../../context/useAuth';
 import { authAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
-import LoadingSpinner from '../../components/UI/LoadingSpinner';
 import { toast } from 'react-hot-toast';
+
+const profileFields = user => ({
+    name: user?.name || '',
+    mobile: user?.mobile || '',
+    healthProfile: {
+      age: user?.healthProfile?.age || '',
+      gender: user?.healthProfile?.gender || '',
+      weight: user?.healthProfile?.weight || '',
+      height: user?.healthProfile?.height || '',
+      fitnessGoal: user?.healthProfile?.fitnessGoal || '',
+      budget: user?.healthProfile?.budget || '',
+      lifestyle: user?.healthProfile?.lifestyle || '',
+      healthConditions: user?.healthProfile?.healthConditions || [],
+      dietaryRestrictions: user?.healthProfile?.dietaryRestrictions || [],
+      targetWeight: user?.healthProfile?.targetWeight || ''
+    },
+    preferences: {
+      notifications: {
+        email: user?.preferences?.notifications?.email ?? true,
+        push: user?.preferences?.notifications?.push ?? true
+      },
+      units: user?.preferences?.units || 'metric'
+    }
+  });
 
 const ProfilePage = () => {
   const { user, updateUser } = useAuth();
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
-  const [profileData, setProfileData] = useState({
-    name: '',
-    mobile: '',
-    healthProfile: {
-      age: '',
-      gender: '',
-      weight: '',
-      height: '',
-      fitnessGoal: '',
-      budget: '',
-      lifestyle: '',
-      healthConditions: [],
-      dietaryRestrictions: [],
-      targetWeight: ''
-    },
-    preferences: {
-      notifications: {
-        email: true,
-        push: true
-      },
-      units: 'metric'
-    }
-  });
+  const [profileData, setProfileData] = useState(() => profileFields(user));
   const [passwordData, setPasswordData] = useState({
     currentPassword: '',
     newPassword: '',
     confirmPassword: ''
   });
 
-  useEffect(() => {
-    if (user) {
-      setProfileData({
-        name: user.name || '',
-        mobile: user.mobile || '',
-        healthProfile: {
-          age: user.healthProfile?.age || '',
-          gender: user.healthProfile?.gender || '',
-          weight: user.healthProfile?.weight || '',
-          height: user.healthProfile?.height || '',
-          fitnessGoal: user.healthProfile?.fitnessGoal || '',
-          budget: user.healthProfile?.budget || '',
-          lifestyle: user.healthProfile?.lifestyle || '',
-          healthConditions: user.healthProfile?.healthConditions || [],
-          dietaryRestrictions: user.healthProfile?.dietaryRestrictions || [],
-          targetWeight: user.healthProfile?.targetWeight || ''
-        },
-        preferences: {
-          notifications: {
-            email: user.preferences?.notifications?.email ?? true,
-            push: user.preferences?.notifications?.push ?? true
-          },
-          units: user.preferences?.units || 'metric'
-        }
-      });
-    }
-  }, [user]);
-
   const updateProfile = async () => {
     setLoading(true);
     try {
       const response = await authAPI.updateProfile(profileData);
       updateUser(response.data.user);
+      setProfileData(profileFields(response.data.user));
       toast.success('Profile updated successfully!');
-    } catch (error) {
+    } catch {
       toast.error('Failed to update profile');
     } finally {
       setLoading(false);
@@ -117,7 +79,7 @@ const ProfilePage = () => {
         newPassword: '',
         confirmPassword: ''
       });
-    } catch (error) {
+    } catch {
       toast.error('Failed to change password');
     } finally {
       setLoading(false);

@@ -1,54 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Routes, Route } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  Activity, 
-  Heart, 
-  Droplets, 
-  Scale, 
-  TrendingUp,
-  Calendar,
-  Plus,
-  Edit,
-  Save,
-  BarChart3,
-  Target,
-  Moon,
-  Zap,
-  Smile,
-  Battery,
-  ThermometerSun,
-  ArrowUp,
-  ArrowDown,
-  Info
-} from 'lucide-react';
+import { Activity, Heart, Droplets, Scale, TrendingUp, Plus, Save, Moon, Zap, ArrowUp, ArrowDown, Info } from 'lucide-react';
 import { healthAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
 import StatCard from '../../components/UI/StatCard';
 import LoadingSpinner from '../../components/UI/LoadingSpinner';
 import { toast } from 'react-hot-toast';
-import { format, subDays, isSameDay } from 'date-fns';
-import { 
-  LineChart, 
-  Line, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer, 
-  BarChart, 
-  Bar,
-  RadarChart,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Radar,
-  Area,
-  AreaChart,
-  ComposedChart,
-  Legend
-} from 'recharts';
+import { format } from 'date-fns';
+import { Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Area, ComposedChart, Legend } from 'recharts';
 
 // Custom components
 const ProgressRing = ({ progress, size = 80, strokeWidth = 8, color = 'blue' }) => {
@@ -157,13 +118,11 @@ const HealthInsight = ({ title, value, target, icon: Icon, color, trend }) => {
 
 const HealthDashboard = () => {
   const [todaysRecord, setTodaysRecord] = useState(null);
-  const [recentRecords, setRecentRecords] = useState([]);
   const [chartData, setChartData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(false);
+  const [savingWater, setSavingWater] = useState(false);
   const [formData, setFormData] = useState({
     weight: '',
-    waterIntake: '',
     caloriesConsumed: '',
     caloriesBurned: '',
     sleepHours: '',
@@ -174,32 +133,19 @@ const HealthDashboard = () => {
   });
 
   const [selectedMetric, setSelectedMetric] = useState('weight');
-  const [comparisonData, setComparisonData] = useState(null);
-  const [insights, setInsights] = useState(null);
 
-  useEffect(() => {
-    loadHealthData();
-    loadComparisonData();
-    loadInsights();
-  }, []);
-
-  const loadHealthData = async () => {
-    try {
-      const [todayRes, recordsRes, chartRes] = await Promise.all([
-        healthAPI.getTodaysRecord(),
-        healthAPI.getRecords({ limit: 7 }),
-        healthAPI.getProgressChart({ metric: 'weight', days: 30 })
-      ]);
-
+  const loadHealthData = () => {
+    return Promise.all([
+      healthAPI.getTodaysRecord(),
+      healthAPI.getProgressChart({ metric: 'weight', days: 30 })
+    ]).then(([todayRes, chartRes]) => {
       setTodaysRecord(todayRes.data.healthRecord);
-      setRecentRecords(recordsRes.data.healthRecords);
       setChartData(chartRes.data.chartData);
 
       // Set form data from today's record
       const record = todayRes.data.healthRecord;
       setFormData({
         weight: record.weight || '',
-        waterIntake: record.waterIntake || '',
         caloriesConsumed: record.caloriesConsumed || '',
         caloriesBurned: record.caloriesBurned || '',
         sleepHours: record.sleepHours || '',
@@ -208,37 +154,23 @@ const HealthDashboard = () => {
         stressLevel: record.stressLevel || '',
         notes: record.notes || ''
       });
-    } catch (error) {
+    }).catch(error => {
       console.error('Error loading health data:', error);
-    } finally {
+    }).finally(() => {
       setLoading(false);
-    }
+    });
   };
 
-  const loadComparisonData = async () => {
-    try {
-      const response = await healthAPI.getComparison();
-      setComparisonData(response.data);
-    } catch (error) {
-      console.error('Error loading comparison data:', error);
-    }
-  };
-
-  const loadInsights = async () => {
-    try {
-      const response = await healthAPI.getInsights();
-      setInsights(response.data);
-    } catch (error) {
-      console.error('Error loading insights:', error);
-    }
-  };
+  useEffect(() => {
+    loadHealthData();
+  }, []);
 
   const saveRecord = async () => {
     try {
       const dataToSave = {};
       Object.keys(formData).forEach(key => {
         if (formData[key] !== '') {
-          if (['weight', 'waterIntake', 'caloriesConsumed', 'caloriesBurned', 'sleepHours', 'energyLevel', 'stressLevel'].includes(key)) {
+          if (['weight', 'caloriesConsumed', 'caloriesBurned', 'sleepHours', 'energyLevel', 'stressLevel'].includes(key)) {
             dataToSave[key] = parseFloat(formData[key]) || 0;
           } else {
             dataToSave[key] = formData[key];
@@ -248,24 +180,22 @@ const HealthDashboard = () => {
 
       await healthAPI.updateTodaysRecord(dataToSave);
       toast.success('Health record updated successfully!');
-      setEditing(false);
       loadHealthData();
-    } catch (error) {
+    } catch {
       toast.error('Failed to update health record');
     }
   };
 
   const quickUpdateWater = async (amount) => {
+    setSavingWater(true);
     try {
-      const currentIntake = todaysRecord?.waterIntake || 0;
-      const newIntake = currentIntake + amount;
-      
-      await healthAPI.updateTodaysRecord({ waterIntake: newIntake });
-      setTodaysRecord(prev => ({ ...prev, waterIntake: newIntake }));
-      setFormData(prev => ({ ...prev, waterIntake: newIntake }));
+      const { data } = await healthAPI.addWater(amount);
+      setTodaysRecord(prev => ({ ...prev, waterIntake: data.waterIntake }));
       toast.success(`Added ${amount}ml water!`);
-    } catch (error) {
+    } catch {
       toast.error('Failed to update water intake');
+    } finally {
+      setSavingWater(false);
     }
   };
 
@@ -278,9 +208,6 @@ const HealthDashboard = () => {
   }
 
   const waterProgress = todaysRecord?.waterIntake ? (todaysRecord.waterIntake / 2000) * 100 : 0;
-  const calorieProgress = todaysRecord?.caloriesConsumed && todaysRecord?.caloriesBurned 
-    ? ((todaysRecord.caloriesBurned / todaysRecord.caloriesConsumed) * 100) 
-    : 0;
 
   return (
     <div className="min-h-screen bg-gray-50 py-4">
@@ -366,16 +293,16 @@ const HealthDashboard = () => {
                 <div className="flex items-center justify-between mb-4">
                   <WaterBottleProgress 
                     progress={waterProgress} 
-                    onClick={() => quickUpdateWater(250)}
+                    disabled={savingWater} onClick={() => quickUpdateWater(250)}
                   />
                   <div className="flex flex-col space-y-2">
-                    <Button size="xs" onClick={() => quickUpdateWater(250)}>
+                    <Button size="xs" disabled={savingWater} onClick={() => quickUpdateWater(250)}>
                       <Plus className="w-3 h-3 mr-1" /> 250ml
                     </Button>
-                    <Button size="xs" variant="secondary" onClick={() => quickUpdateWater(500)}>
+                    <Button size="xs" variant="secondary" disabled={savingWater} onClick={() => quickUpdateWater(500)}>
                       <Plus className="w-3 h-3 mr-1" /> 500ml
                     </Button>
-                    <Button size="xs" variant="outline" onClick={() => quickUpdateWater(1000)}>
+                    <Button size="xs" variant="outline" disabled={savingWater} onClick={() => quickUpdateWater(1000)}>
                       <Plus className="w-3 h-3 mr-1" /> 1000ml
                     </Button>
                   </div>

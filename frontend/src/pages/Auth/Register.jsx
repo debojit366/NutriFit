@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, User, Phone, Activity } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
 
@@ -45,7 +45,7 @@ const Register = () => {
       }
     };
 
-    const success = await registerUser(formattedData);
+    await registerUser(formattedData);
     setLoading(false);
   };
 
@@ -61,7 +61,7 @@ const Register = () => {
   const prevStep = () => setStep(step - 1);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-purple-50 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#e5efe0] via-white to-[#f0f1e7] p-4">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -70,10 +70,10 @@ const Register = () => {
       >
         {/* Header */}
         <div className="text-center mb-6">
-          <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center mx-auto mb-3">
+          <div className="w-14 h-14 bg-gradient-to-br from-[#286247] to-[#193f2b] rounded-xl flex items-center justify-center mx-auto mb-3">
             <Activity className="w-6 h-6 text-white" />
           </div>
-          <h2 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+          <h2 className="text-2xl font-bold bg-gradient-to-r from-[#286247] to-[#193f2b] bg-clip-text text-transparent">
             Join NutriFit
           </h2>
           <p className="text-gray-600 text-sm mt-1">Start your personalized journey</p>
@@ -119,7 +119,7 @@ const Register = () => {
                     <input
                       type="text"
                       {...register('name', { required: 'Required', minLength: { value: 2, message: 'Too short' } })}
-                      className="w-full pl-9 pr-3 py-2 border rounded-md focus:ring-blue-500"
+                      className="w-full pl-9 pr-3 py-2 border rounded-md focus:ring-green-700"
                       placeholder="Your name"
                     />
                   </div>
@@ -136,7 +136,7 @@ const Register = () => {
                         required: 'Required',
                         pattern: { value: /^\S+@\S+$/i, message: 'Invalid email' }
                       })}
-                      className="w-full pl-9 pr-3 py-2 border rounded-md focus:ring-blue-500"
+                      className="w-full pl-9 pr-3 py-2 border rounded-md focus:ring-green-700"
                       placeholder="you@example.com"
                     />
                   </div>
@@ -151,9 +151,9 @@ const Register = () => {
                       type="tel"
                       {...register('mobile', {
                         required: 'Required',
-                        pattern: { value: /^\+?[\d\s\-\(\)]{10,}$/, message: 'Invalid mobile' }
+                        pattern: { value: /^\+?[\d\s()-]{10,}$/, message: 'Invalid mobile' }
                       })}
-                      className="w-full pl-9 pr-3 py-2 border rounded-md focus:ring-blue-500"
+                      className="w-full pl-9 pr-3 py-2 border rounded-md focus:ring-green-700"
                       placeholder="+91 1234567890"
                     />
                   </div>
@@ -170,7 +170,7 @@ const Register = () => {
                         required: 'Required',
                         minLength: { value: 6, message: 'Too short' }
                       })}
-                      className="w-full pl-9 pr-9 py-2 border rounded-md focus:ring-blue-500"
+                      className="w-full pl-9 pr-9 py-2 border rounded-md focus:ring-green-700"
                       placeholder="Password must be at least 6 characters"
                     />
                     <button
@@ -200,7 +200,7 @@ const Register = () => {
                     <input
                       type="number"
                       {...register('age', { required: 'Required', min: 1 })}
-                      className="w-full px-3 py-2 border rounded-md focus:ring-blue-500"
+                      className="w-full px-3 py-2 border rounded-md focus:ring-green-700"
                       placeholder="Age"
                     />
                     {errors.age && <p className="text-red-500 text-xs">{errors.age.message}</p>}

@@ -1,42 +1,28 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { authAPI } from '../utils/api';
 import { toast } from 'react-hot-toast';
 
-const AuthContext = createContext();
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
+import { AuthContext } from './useAuth';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
 
   useEffect(() => {
-    checkAuth();
-  }, []);
-
-  const checkAuth = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        setLoading(false);
-        return;
+    if (!localStorage.getItem('token')) return;
+    let active = true;
+    void authAPI.getProfile().then(response => {
+      if (active) setUser(response.data.user);
+    }).catch(() => {
+      if (active) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
       }
-
-      const response = await authAPI.getProfile();
-      setUser(response.data.user);
-    } catch (error) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-    } finally {
-      setLoading(false);
-    }
-  };
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   const login = async (credentials) => {
     try {
@@ -72,7 +58,7 @@ export const AuthProvider = ({ children }) => {
       
       toast.success('Account created successfully!');
       return true;
-    } catch (error) {
+    } catch {
       return false;
     }
   };

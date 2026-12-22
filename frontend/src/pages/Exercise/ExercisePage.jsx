@@ -1,31 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import {
-  Plus,
-  Dumbbell,
-  Calendar,
-  Clock,
-  Target,
-  Star,
-  Users,
-  Trash2,
-  Edit,
-  Eye,
-  Play,
-  CheckCircle,
-  TrendingUp,
-  X,
-  Save,
-  Weight,
-  Timer,
-  Footprints,
-  Bike,
-  Medal,
-  HeartPulse,
-  Gauge,
-  Shirt
-} from 'lucide-react';
+import { Plus, Dumbbell, Calendar, Clock, Target, Star, Trash2, Eye, CheckCircle, TrendingUp, X, Save, Weight, Timer, Footprints, Bike, Medal, HeartPulse, Gauge, Shirt } from 'lucide-react';
 import { exerciseAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
@@ -509,20 +485,19 @@ const ExerciseList = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const navigate = useNavigate();
 
+  const loadPlans = () => {
+    return exerciseAPI.getPlans().then(response => {
+      setPlans(response.data.exercisePlans);
+    }).catch(error => {
+      console.error('Error loading exercise plans:', error);
+    }).finally(() => {
+      setLoading(false);
+    });
+  };
+
   useEffect(() => {
     loadPlans();
   }, []);
-
-  const loadPlans = async () => {
-    try {
-      const response = await exerciseAPI.getPlans();
-      setPlans(response.data.exercisePlans);
-    } catch (error) {
-      console.error('Error loading exercise plans:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const generateNewPlan = async (planType = 'home') => {
     setGeneratingType(planType);
@@ -570,7 +545,7 @@ const ExerciseList = () => {
       await exerciseAPI.deletePlan(id);
       setPlans(plans.filter(plan => plan._id !== id));
       toast.success('Exercise plan deleted successfully');
-    } catch (error) {
+    } catch {
       toast.error('Failed to delete exercise plan');
     }
   };
@@ -580,7 +555,7 @@ const ExerciseList = () => {
       const response = await exerciseAPI.createPlan(planData);
       toast.success('Custom exercise plan created successfully!');
       navigate(`/exercise/${response.data.exercisePlan._id}`);
-    } catch (error) {
+    } catch {
       toast.error('Failed to create custom exercise plan');
     }
   };
@@ -869,6 +844,9 @@ const ExercisePlanDetail = ({ planId }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('schedule');
+  const [savingProgress, setSavingProgress] = useState(false);
+  const [exerciseName, setExerciseName] = useState('');
+  const [workoutSets, setWorkoutSets] = useState([]);
   const [progressData, setProgressData] = useState({
     completedExercises: 0,
     totalExercises: 0,
@@ -876,16 +854,8 @@ const ExercisePlanDetail = ({ planId }) => {
     rating: 5
   });
 
-  useEffect(() => {
-    loadPlan();
-  }, [planId]);
-
-  const loadPlan = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      console.log('Fetching plan with ID:', planId);
-      const response = await exerciseAPI.getPlan(planId);
+  const loadPlan = useCallback(() => {
+    return exerciseAPI.getPlan(planId).then(response => {
       console.log('API Response:', response);
 
       if (response.data && response.data.exercisePlan) {
@@ -898,7 +868,7 @@ const ExercisePlanDetail = ({ planId }) => {
 
         // Set initial total exercises count
         const totalExercises = exercisePlan.weeklySchedule.reduce((total, session) => {
-          return total + (session.exercises ? session.exercises.length : 0);
+          return total + (session.workout?.exercises?.length ?? session.exercises?.length ?? 0);
         }, 0);
         setProgressData(prev => ({
           ...prev,
@@ -907,22 +877,33 @@ const ExercisePlanDetail = ({ planId }) => {
       } else {
         setError('Invalid plan data received');
       }
-    } catch (error) {
+    }).catch(error => {
       console.error('Error loading exercise plan:', error);
       setError(error.message || 'Failed to load exercise plan');
       toast.error('Failed to load exercise plan');
-    } finally {
+    }).finally(() => {
       setLoading(false);
-    }
-  };
+    });
+  }, [planId]);
+
+  useEffect(() => {
+    void loadPlan();
+  }, [loadPlan]);
 
   const logProgress = async () => {
+    setSavingProgress(true);
     try {
-      await exerciseAPI.logProgress(planId, progressData);
+      const sets = workoutSets.map(set => ({ reps: Number(set.reps), weightKg: Number(set.weightKg) }));
+      const { data } = await exerciseAPI.logProgress(planId, { ...progressData, exerciseName, sets });
+      setPlan(data.exercisePlan);
+      setWorkoutSets([]);
+      setExerciseName('');
+      setProgressData(previous => ({ ...previous, completedExercises: 0, feedback: '' }));
       toast.success('Progress logged successfully!');
-      loadPlan(); // Reload to get updated adherence score
     } catch (error) {
-      toast.error('Failed to log progress');
+      toast.error(error.response?.data?.message || 'Failed to log progress');
+    } finally {
+      setSavingProgress(false);
     }
   };
 
@@ -1401,7 +1382,52 @@ const ExercisePlanDetail = ({ planId }) => {
                 />
               </div>
 
-              <Button onClick={logProgress} className="w-full">
+              <fieldset className="my-5 space-y-3 rounded-lg border border-gray-200 p-4">
+                <legend className="px-1 font-medium text-gray-900">Exercise sets</legend>
+                <label className="grid gap-1 text-sm">
+                  Exercise name
+                  <input className="rounded border border-gray-300 p-2" value={exerciseName}
+                    maxLength={100} onChange={event => setExerciseName(event.target.value)} />
+                </label>
+                {workoutSets.map((set, index) => (
+                  <div key={index} className="grid grid-cols-2 gap-3">
+                    {Object.entries({ reps: 'Reps', weightKg: 'Weight (kg)' }).map(([field, label]) => (
+                      <label key={field} className="grid gap-1 text-sm">
+                        {label} for set {index + 1}
+                        <input type="number" min={field === 'reps' ? 1 : 0}
+                          step={field === 'reps' ? 1 : 'any'} value={set[field]}
+                          className="min-w-0 rounded border border-gray-300 p-2"
+                          onChange={event => {
+                            const value = event.target.value;
+                            setWorkoutSets(previous => previous.map((entry, row) =>
+                              row === index ? { ...entry, [field]: value } : entry));
+                          }} />
+                      </label>
+                    ))}
+                  </div>
+                ))}
+                <Button size="sm" variant="outline" disabled={workoutSets.length >= 20}
+                  onClick={() => setWorkoutSets(previous => [...previous, { reps: '', weightKg: '' }])}>
+                  Add set
+                </Button>
+                {workoutSets.length > 0 && (
+                  <Button size="sm" variant="ghost" onClick={() => setWorkoutSets(previous => previous.slice(0, -1))}>
+                    Remove last set
+                  </Button>
+                )}
+                {(() => {
+                  const previous = plan.progress?.findLast(entry => entry.sets?.length &&
+                    entry.exerciseName?.toLowerCase() === exerciseName.trim().toLowerCase());
+                  if (!previous) return null;
+                  return (
+                    <p className="text-sm text-gray-600">
+                      Last session · {previous.sets.map(set => set.reps + ' reps at ' + set.weightKg + ' kg').join(', ')}
+                    </p>
+                  );
+                })()}
+              </fieldset>
+
+              <Button onClick={logProgress} loading={savingProgress} className="w-full">
                 <CheckCircle className="w-5 h-5 mr-2" />
                 Log Progress
               </Button>

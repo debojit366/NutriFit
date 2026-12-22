@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { 
   Send, 
@@ -15,7 +15,7 @@ import {
   Salad,
   Brain
 } from 'lucide-react';
-import { chatAPI } from '../../utils/api';
+import { chatAPI, dietAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import LoadingSpinner from '../../components/UI/LoadingSpinner';
 import { toast } from 'react-hot-toast';
@@ -50,6 +50,7 @@ const ChatPage = () => {
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
+  const [proposedSwap, setProposedSwap] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -61,10 +62,9 @@ const ChatPage = () => {
   const messagesEndRef = useRef(null);
   const chatContainerRef = useRef(null);
 
-  useEffect(() => {
-    loadChatHistory();
-    loadSuggestions();
-  }, []);
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   useEffect(() => {
     if (!loading) {
@@ -72,14 +72,11 @@ const ChatPage = () => {
     }
   }, [messages, loading]);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  const loadChatHistory = async (page = 1, retryCount = 0) => {
+  const { limit } = pagination;
+  const loadChatHistory = useCallback(async function requestHistory(page = 1, retryCount = 0) {
     try {
       setLoadingHistory(true);
-      const response = await chatAPI.getHistory({ page, limit: pagination.limit });
+      const response = await chatAPI.getHistory({ page, limit });
       
       if (response.data.success) {
         const { chatHistory, pagination: newPagination } = response.data;
@@ -101,7 +98,7 @@ const ChatPage = () => {
       if (page === 1 && retryCount < 3) {
         console.log(`Retrying chat history load (attempt ${retryCount + 1})...`);
         setTimeout(() => {
-          loadChatHistory(page, retryCount + 1);
+          requestHistory(page, retryCount + 1);
         }, Math.pow(2, retryCount) * 1000);
       } else {
         toast.error('Failed to load chat history');
@@ -109,7 +106,7 @@ const ChatPage = () => {
     } finally {
       setLoadingHistory(false);
     }
-  };
+  }, [limit]);
 
   const loadMoreHistory = async () => {
     if (!hasMore || loading) return;
@@ -125,6 +122,11 @@ const ChatPage = () => {
     }
   };
 
+  useEffect(() => {
+    loadChatHistory();
+    loadSuggestions();
+  }, [loadChatHistory]);
+
   const sendMessage = async (message = newMessage) => {
     if (!message.trim() || loading) return;
 
@@ -132,6 +134,25 @@ const ChatPage = () => {
     setLoading(true);
 
     try {
+      const swap = message.trim().match(/^swap\s+(breakfast|lunch|dinner)\s+(?:on\s+)?day\s+(\d+)\s+(?:and|with)\s+day\s+(\d+)[.!]?$/i);
+      if (swap) {
+        const [, slot, first, second] = swap;
+        const { data } = await dietAPI.getPlans({ limit: 1 });
+        const plan = data.dietPlans?.[0];
+        const meal = slot.toLowerCase();
+        const from = Number(first) - 1;
+        const to = Number(second) - 1;
+        const firstMeal = plan?.weeklyPlan?.[from]?.[meal]?.name;
+        const secondMeal = plan?.weeklyPlan?.[to]?.[meal]?.name;
+        if (from === to || !firstMeal || !secondMeal) {
+          setProposedSwap(null);
+          toast.error('Choose two different days with that meal in your latest diet plan.');
+          return;
+        }
+        setProposedSwap({ plan, from, to, meal, firstMeal, secondMeal });
+        return;
+      }
+
       const response = await chatAPI.sendMessage({ message: message.trim() });
       const { userMessage, aiMessage } = response.data.response;
       
@@ -139,6 +160,21 @@ const ChatPage = () => {
     } catch (error) {
       toast.error('Failed to send message');
       console.error('Send message error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const confirmSwap = async () => {
+    const { plan, from, to, meal } = proposedSwap;
+    setLoading(true);
+    try {
+      await dietAPI.swapMeals(plan._id, { from, to, meal, expectedUpdatedAt: plan.updatedAt });
+      setProposedSwap(null);
+      toast.success('Meals swapped in your diet plan.');
+    } catch (error) {
+      if (error.response?.status === 409) setProposedSwap(null);
+      toast.error(error.response?.data?.message || 'Could not save this meal swap.');
     } finally {
       setLoading(false);
     }
@@ -157,7 +193,7 @@ const ChatPage = () => {
 
   if (loadingHistory) {
     return (
-      <div className="flex items-center justify-center bg-gray-50" style={{ height: 'calc(100vh - 4rem)' }}>
+      <div className="flex items-center justify-center bg-gray-50" style={{ height: 'calc(100dvh - var(--workspace-header))' }}>
         <BackgroundDecorations />
         <LoadingSpinner size="lg" text="Loading chat..." />
       </div>
@@ -168,7 +204,7 @@ const ChatPage = () => {
     /* Outer wrapper: fills the space below the sticky navbar (h-16 = 4rem) */
     <div
       className="bg-gray-100 flex items-stretch justify-center"
-      style={{ height: 'calc(100vh - 4rem)' }}
+      style={{ height: 'calc(100dvh - var(--workspace-header))' }}
     >
       <BackgroundDecorations />
 
@@ -176,7 +212,7 @@ const ChatPage = () => {
       <div className="w-full max-w-2xl flex flex-col bg-white shadow-2xl sm:my-4 sm:rounded-3xl overflow-hidden">
 
         {/* ── Header ── */}
-        <div className="flex-shrink-0 bg-blue-600 text-white px-4 py-3 flex items-center justify-between">
+        <div className="flex-shrink-0 bg-[#20523a] text-white px-4 py-3 flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="relative">
               <div className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center">
@@ -332,6 +368,19 @@ const ChatPage = () => {
         <div className="flex-shrink-0 bg-white border-t border-gray-100 px-3 py-2">
 
           {/* Quick suggestion chips — horizontal scroll on mobile */}
+          {proposedSwap && (
+            <section className="mb-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm">
+              <h2 className="font-semibold text-gray-900">Swap {proposedSwap.meal} in {proposedSwap.plan.planName || 'your latest diet plan'}</h2>
+              <p className="my-2 text-gray-700">
+                Day {proposedSwap.from + 1} will have {proposedSwap.secondMeal}.
+                Day {proposedSwap.to + 1} will have {proposedSwap.firstMeal}.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" loading={loading} onClick={confirmSwap}>Confirm swap</Button>
+                <Button size="sm" variant="ghost" disabled={loading} onClick={() => setProposedSwap(null)}>Cancel</Button>
+              </div>
+            </section>
+          )}
           {messages.length > 0 && suggestions.length > 0 && (
             <div className="flex gap-1.5 overflow-x-auto pb-2 scrollbar-none">
               {suggestions.flatMap(category =>

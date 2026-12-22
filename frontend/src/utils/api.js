@@ -2,10 +2,7 @@ import axios from 'axios';
 import { toast } from 'react-hot-toast';
 
 
-const API_BASE_URL ='http://localhost:5000/api';
-
-
-// const API_BASE_URL =  'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,  
@@ -62,6 +59,7 @@ export const authAPI = {
 
 // Diet API
 export const dietAPI = {
+  swapMeals: (id, data) => api.post(`/diet/${id}/swap-meals`, data),
   generatePlan: (data) => api.post('/diet/generate', data),
   getPlans: (params) => api.get('/diet', { params }),
   getPlan: (id) => api.get(`/diet/${id}`),
@@ -88,6 +86,8 @@ export const healthAPI = {
   getRecords: (params) => api.get('/health/records', { params }),
   getTodaysRecord: () => api.get('/health/today'),
   updateTodaysRecord: (data) => api.put('/health/today', data),
+  addWater: (amount) => api.post('/health/today/water', { amount }),
+  updateDailyTask: (task, completed) => api.put(`/health/today/tasks/${task}`, { completed }),
   getDashboardStats: () => api.get('/health/dashboard'),
   getProgressChart: (params) => api.get('/health/progress', { params }),
 };
@@ -101,6 +101,7 @@ export const chatAPI = {
 
 // Reminder API
 export const reminderAPI = {
+  snooze: (id) => api.post(`/reminders/${id}/snooze`),
   create: (data) => api.post('/reminders', data),
   getAll: (params) => api.get('/reminders', { params }),
   getTodaysReminders: () => api.get('/reminders/today'),
