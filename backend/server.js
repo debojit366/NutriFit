@@ -1,11 +1,12 @@
+const path = require('node:path');
 const express = require('express');
 const mongoose = require('mongoose');
+const HealthRecord = require('./models/HealthRecord');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
-require('./cron/reminderCron'); // Reminder cron job
 
 // Import routes
 const authRoutes = require('./routes/authRoutes');
@@ -80,13 +81,14 @@ let isMongoConnected = false;
 const connectToMongoDB = async () => {
   try {
     const mongoUri = process.env.MONGODB_URI;
-    console.log(mongoUri)
+    // console.log(mongoUri)
 
     await mongoose.connect(mongoUri, {
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
     });
 
+    await HealthRecord.init();
     console.log('MongoDB connected successfully');
     isMongoConnected = true;
   } catch (err) {
@@ -147,6 +149,15 @@ app.get('/api/database-status', (req, res) => {
       : 'Database connection is not available. Please check MongoDB configuration.'
   });
 });
+
+if (process.env.APP_STATIC_DIR) {
+  const directory = path.resolve(process.env.APP_STATIC_DIR);
+  app.use(express.static(directory, { index: false }));
+  app.get(/^\/(?!api(?:\/|$)).*/, (req, res, next) => {
+    if (path.extname(req.path) || !req.accepts('html')) return next();
+    res.sendFile(path.join(directory, 'index.html'));
+  });
+}
 
 // Error handling middleware
 app.use(errorHandler);

@@ -1,18 +1,15 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 class GeminiAI {
-  constructor() {
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error('GEMINI_API_KEY environment variable is not set');
+  getModel() {
+    if (!this.model) {
+      if (!process.env.GEMINI_API_KEY) {
+        throw new Error('GEMINI_API_KEY environment variable is not set');
+      }
+      const client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+      this.model = client.getGenerativeModel({ model: 'gemini-2.5-flash' });
     }
-    try {
-      this.genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-      this.model = this.genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-      console.log('GeminiAI initialized successfully');
-    } catch (error) {
-      console.error('Error initializing GeminiAI:', error);
-      throw new Error('Failed to initialize GeminiAI');
-    }
+    return this.model;
   }
 
   /**
@@ -20,10 +17,11 @@ class GeminiAI {
    * Retries up to maxRetries times with exponential backoff.
    */
   async generateWithRetry(prompt, maxRetries = 3) {
+    const model = this.getModel();
     let lastError;
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const result = await this.model.generateContent(prompt);
+        const result = await model.generateContent(prompt);
         if (!result || !result.response) {
           throw new Error('No response received from Gemini AI');
         }
@@ -65,8 +63,8 @@ class GeminiAI {
       const parsed = JSON.parse(jsonStr);
 
       // Validate diet plan structure
-      if (!parsed.weeklyPlan || !Array.isArray(parsed.weeklyPlan)) {
-        throw new Error('Invalid diet plan format: missing or invalid weeklyPlan array');
+      if (!Array.isArray(parsed.weeklyPlan) || parsed.weeklyPlan.length !== 7) {
+        throw new Error('Diet plan must contain exactly 7 days');
       }
 
       // Validate shopping list
@@ -81,7 +79,10 @@ class GeminiAI {
           throw new Error(`Invalid day format at index ${index}`);
         }
         requiredMealTypes.forEach(mealType => {
-          if (!day[mealType] || typeof day[mealType] !== 'object') {
+          const meal = day[mealType];
+          if (!meal || typeof meal.name !== 'string' || !meal.name.trim() ||
+              !['calories', 'protein', 'carbs', 'fat'].every(field =>
+                Number.isFinite(meal[field]) && meal[field] >= 0)) {
             throw new Error(`Missing or invalid ${mealType} for day ${index + 1}`);
           }
         });
@@ -90,7 +91,7 @@ class GeminiAI {
       return parsed;
     } catch (error) {
       console.error('Error parsing AI response:', error);
-      console.error('Raw text:', rawText);
+
       throw new Error(`Failed to parse AI response: ${error.message}`);
     }
   }
@@ -173,7 +174,7 @@ class GeminiAI {
       return parsed;
     } catch (error) {
       console.error('Error parsing exercise plan response:', error);
-      console.error('Raw text:', rawText);
+
       throw new Error(`Failed to parse exercise plan response: ${error.message}`);
     }
   }
@@ -261,7 +262,6 @@ Requirements:
       const response = await result.response;
       const rawText = await response.text();
 
-      console.log('Raw Gemini Response (diet):', rawText.substring(0, 500) + '...');
 
       const parsedPlan = this.parseAIResponse(rawText);
 
@@ -367,7 +367,6 @@ Important:
       const response = await result.response;
       const rawText = await response.text();
 
-      console.log('Raw Gemini Response (exercise):', rawText.substring(0, 500) + '...');
 
       const parsedPlan = this.parseExercisePlanResponse(rawText);
 
@@ -466,5 +465,5 @@ Respond in a natural, conversational way while keeping the response focused and 
   }
 }
 
-// Export a singleton — initialized once at startup, reused across all requests
+// Export a singleton — initialized on first use and reused across requests
 module.exports = new GeminiAI();

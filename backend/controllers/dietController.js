@@ -220,6 +220,48 @@ const updateDietPlan = async (req, res) => {
   }
 };
 
+const swapMeals = async (req, res) => {
+  const { from, to, meal, expectedUpdatedAt } = req.body;
+  const mealTypes = ['breakfast', 'midMorningSnack', 'lunch', 'eveningSnack', 'dinner'];
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 ||
+      from === to || !mealTypes.includes(meal)) {
+    return res.status(400).json({ message: 'Choose two different days and a meal to swap.' });
+  }
+
+  const filter = { _id: req.params.id, userId: req.user.id };
+  const plan = await DietPlan.findOne(filter).lean();
+  if (!plan) return res.status(404).json({ message: 'Diet plan not found' });
+  if (expectedUpdatedAt && plan.updatedAt?.toISOString() !== expectedUpdatedAt) {
+    return res.status(409).json({ message: 'The plan changed. Request a fresh preview before swapping meals.' });
+  }
+
+  const first = plan.weeklyPlan[from];
+  const second = plan.weeklyPlan[to];
+  if (!first?.[meal] || !second?.[meal]) {
+    return res.status(400).json({ message: 'Both days must contain the selected meal.' });
+  }
+  [first[meal], second[meal]] = [second[meal], first[meal]];
+  const changes = {};
+  for (const [index, day] of [[from, first], [to, second]]) {
+    const prefix = 'weeklyPlan.' + index + '.';
+    changes[prefix + meal] = day[meal];
+    changes[prefix + 'totalCalories'] = calculateDayTotal(day, 'calories');
+    changes[prefix + 'totalProtein'] = calculateDayTotal(day, 'protein');
+    changes[prefix + 'totalCarbs'] = calculateDayTotal(day, 'carbs');
+    changes[prefix + 'totalFat'] = calculateDayTotal(day, 'fat');
+  }
+
+  const dietPlan = await DietPlan.findOneAndUpdate(
+    { ...filter, updatedAt: plan.updatedAt, __v: plan.__v },
+    { $set: changes, $inc: { __v: 1 } },
+    { new: true, runValidators: true }
+  );
+  if (!dietPlan) {
+    return res.status(409).json({ message: 'The plan changed. Reload it before swapping meals.' });
+  }
+  res.json({ success: true, dietPlan });
+};
+
 const deleteDietPlan = async (req, res) => {
   try {
     const { id } = req.params;
@@ -288,5 +330,6 @@ module.exports = {
   getDietPlan,
   updateDietPlan,
   deleteDietPlan,
+  swapMeals,
   addFeedback
 };

@@ -327,7 +327,17 @@ const logProgress = async (req, res) => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
-    const { completedExercises, totalExercises, feedback, rating } = req.body;
+    const { completedExercises, totalExercises, feedback, rating, exerciseName = '', sets = [] } = req.body;
+    if (!Number.isInteger(completedExercises) || !Number.isInteger(totalExercises) ||
+        completedExercises < 0 || totalExercises < 1 || completedExercises > totalExercises ||
+        !Number.isInteger(rating) || rating < 1 || rating > 5 ||
+        typeof exerciseName !== 'string' || exerciseName.length > 100 ||
+        !Array.isArray(sets) || sets.length > 20 ||
+        (sets.length > 0 && !exerciseName.trim()) ||
+        sets.some(set => !set || !Number.isInteger(set.reps) || set.reps < 1 ||
+          set.reps > 500 || !Number.isFinite(set.weightKg) || set.weightKg < 0 || set.weightKg > 1000)) {
+      return res.status(400).json({ message: 'Check the exercise counts, rating, and any sets entered.' });
+    }
 
     const exercisePlan = await ExercisePlan.findOne({ _id: id, userId });
 
@@ -337,8 +347,10 @@ const logProgress = async (req, res) => {
 
     exercisePlan.progress.push({
       date: new Date(),
-      completedExercises: completedExercises || 0,
-      totalExercises: totalExercises || 0,
+      exerciseName: exerciseName.trim(),
+      sets: sets.map(({ reps, weightKg }) => ({ reps, weightKg })),
+      completedExercises,
+      totalExercises,
       feedback,
       rating
     });

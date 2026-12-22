@@ -69,6 +69,7 @@ const userSchema = new mongoose.Schema({
   mobile: {
     type: String,
     required: true,
+    unique: true,
     validate: {
       validator: function(v) {
         return /^\+?[\d\s\-\(\)]{10,}$/.test(v);

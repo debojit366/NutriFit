@@ -6,6 +6,8 @@ const {
   getHealthRecords,
   getTodaysRecord,
   updateTodaysRecord,
+  addWater,
+  updateDailyTask,
   getDashboardStats,
   getProgressChart
 } = require('../controllers/healthController');
@@ -19,6 +21,8 @@ router.post('/records', validateHealthRecord, createHealthRecord);
 router.get('/records', getHealthRecords);
 router.get('/today', getTodaysRecord);
 router.put('/today', updateTodaysRecord);
+router.post('/today/water', addWater);
+router.put('/today/tasks/:task', updateDailyTask);
 router.get('/dashboard', getDashboardStats);
 router.get('/progress', getProgressChart);
 router.get('/progress/:metric', getProgressChart);

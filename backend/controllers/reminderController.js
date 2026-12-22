@@ -1,7 +1,7 @@
 const Reminder = require('../models/Reminder');
 const User = require('../models/User');
 const emailService = require('../utils/emailService');
-const { calculateNextScheduled } = require('../cron/reminderCron');
+const { calculateNextScheduled, timeZone } = require('../utils/reminderSchedule');
 
 const createReminder = async (req, res) => {
   try {
@@ -19,8 +19,11 @@ const createReminder = async (req, res) => {
       preferences: preferences || { email: true, push: true }
     });
 
-    // Calculate next scheduled time
-    reminder.nextScheduled = calculateNextScheduled(time, days, frequency);
+    reminder.nextScheduled = calculateNextScheduled(reminder.time, reminder.days, reminder.frequency);
+    if (!reminder.nextScheduled) {
+      return res.status(400).json({ message: 'Choose a valid time and at least one day for a weekly reminder.' });
+    }
+    reminder.scheduleVersion = 1;
 
     await reminder.save();
 
@@ -66,27 +69,24 @@ const updateReminder = async (req, res) => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
-    const updates = req.body;
-
-    // Recalculate next scheduled time if time or days are updated
-    if (updates.time || updates.days || updates.frequency) {
-      updates.nextScheduled = calculateNextScheduled(
-        updates.time || req.body.time,
-        updates.days || req.body.days,
-        updates.frequency || req.body.frequency
-      
-      );
-    }
-
-    const reminder = await Reminder.findOneAndUpdate(
-      { _id: id, userId },
-      updates,
-      { new: true, runValidators: true }
-    );
-
+    const reminder = await Reminder.findOne({ _id: id, userId });
     if (!reminder) {
       return res.status(404).json({ message: 'Reminder not found' });
     }
+
+    const fields = ['type', 'title', 'description', 'time', 'days', 'frequency', 'preferences', 'isActive'];
+    for (const field of fields) {
+      if (Object.hasOwn(req.body, field)) reminder.set(field, req.body[field]);
+    }
+    if (reminder.isActive && (reminder.scheduleVersion !== 1 || reminder.isModified('isActive') ||
+        ['time', 'days', 'frequency', 'preferences'].some(field => reminder.isModified(field)))) {
+      reminder.nextScheduled = calculateNextScheduled(reminder.time, reminder.days, reminder.frequency);
+      if (!reminder.nextScheduled) {
+        return res.status(400).json({ message: 'Choose a valid time and at least one day for a weekly reminder.' });
+      }
+      reminder.scheduleVersion = 1;
+    }
+    await reminder.save();
 
     res.json({
       success: true,
@@ -129,7 +129,7 @@ const deleteReminder = async (req, res) => {
 const getTodaysReminders = async (req, res) => {
   try {
     const userId = req.user.id;
-    const today = new Date().toLocaleDateString('en', { weekday: 'long' }).toLowerCase();
+    const today = new Date().toLocaleDateString('en', { weekday: 'long', timeZone }).toLowerCase();
 
     const reminders = await Reminder.find({
       userId,
@@ -153,6 +153,33 @@ const getTodaysReminders = async (req, res) => {
   }
 };
 
+const snoozeReminder = async (req, res, next) => {
+  const now = new Date();
+  try {
+    const reminder = await Reminder.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        userId: req.user.id,
+        scheduleVersion: 1,
+        isActive: true,
+        'preferences.email': true,
+        nextScheduled: { $ne: null },
+        $or: [{ deliveryLeaseUntil: null }, { deliveryLeaseUntil: { $lte: now } }]
+      },
+      [{
+        $set: { nextScheduled: { $add: [{ $max: ['$nextScheduled', now] }, 60 * 60 * 1000] } }
+      }],
+      { new: true, updatePipeline: true }
+    );
+    if (!reminder) {
+      return res.status(409).json({ message: 'This reminder is unavailable to snooze. Try again after delivery or re-enable it.' });
+    }
+    res.json({ reminder });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const sendTestReminder = async (req, res) => {
   try {
     const { id } = req.params;
@@ -168,10 +195,10 @@ const sendTestReminder = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // Send test email
-    if (reminder.preferences.email) {
-      await emailService.sendReminderEmail(user, reminder);
+    if (!reminder.preferences?.email) {
+      return res.status(400).json({ message: 'Enable email for this reminder before sending a test.' });
     }
+    await emailService.sendReminderEmail(user, reminder);
 
     res.json({
       success: true,
@@ -193,6 +220,7 @@ module.exports = {
   updateReminder,
   deleteReminder,
   getTodaysReminders,
+  snoozeReminder,
   sendTestReminder
 };
 

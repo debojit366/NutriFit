@@ -71,6 +71,11 @@ const exercisePlanSchema = new mongoose.Schema({
   },
   progress: [{
     date: Date,
+    exerciseName: String,
+    sets: [{
+      reps: Number,
+      weightKg: Number
+    }],
     completedExercises: Number,
     totalExercises: Number,
     feedback: String,

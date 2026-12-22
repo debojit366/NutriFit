@@ -6,6 +6,7 @@ const {
   updateReminder,
   deleteReminder,
   getTodaysReminders,
+  snoozeReminder,
   sendTestReminder
 } = require('../controllers/reminderController');
 
@@ -20,5 +21,6 @@ router.get('/today', getTodaysReminders);
 router.put('/:id', updateReminder);
 router.delete('/:id', deleteReminder);
 router.post('/:id/test', sendTestReminder);
+router.post('/:id/snooze', snoozeReminder);
 
 module.exports = router;

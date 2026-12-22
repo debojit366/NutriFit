@@ -34,6 +34,8 @@ const reminderSchema = new mongoose.Schema({
     default: 'daily'
   },
   lastSent: Date,
+  scheduleVersion: Number,
+  deliveryLeaseUntil: Date,
   nextScheduled: Date,
   preferences: {
     email: { type: Boolean, default: true },

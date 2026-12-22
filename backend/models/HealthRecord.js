@@ -11,6 +11,8 @@ const healthRecordSchema = new mongoose.Schema({
     required: true,
     default: Date.now
   },
+  dayKey: String,
+  completedTasks: [String],
   weight: Number,
   bodyFat: Number,
   muscleMass: Number,
@@ -74,5 +76,9 @@ const healthRecordSchema = new mongoose.Schema({
 
 // Index for efficient querying
 healthRecordSchema.index({ userId: 1, date: -1 });
+healthRecordSchema.index({ userId: 1, dayKey: 1 }, {
+  unique: true,
+  partialFilterExpression: { dayKey: { $type: 'string' } }
+});
 
 module.exports = mongoose.model('HealthRecord', healthRecordSchema);

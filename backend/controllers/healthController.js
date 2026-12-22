@@ -1,33 +1,22 @@
 const HealthRecord = require('../models/HealthRecord');
 const User = require('../models/User');
+const { getDay, updateDailyRecord } = require('../utils/todaysHealthRecord');
+
+const editableFields = [
+  'weight', 'bodyFat', 'muscleMass', 'waterIntake', 'caloriesConsumed', 'caloriesBurned',
+  'sleepHours', 'mood', 'energyLevel', 'stressLevel', 'meals', 'exercises', 'vitals', 'notes'
+];
+const dailyTasks = ['breakfast', 'lunch', 'dinner', 'workout'];
+
+function getHealthUpdates(body) {
+  return Object.fromEntries(editableFields.filter(field => Object.hasOwn(body, field))
+    .map(field => [field, body[field]]));
+}
 
 const createHealthRecord = async (req, res) => {
   try {
     const userId = req.user.id;
-    const recordData = { ...req.body, userId };
-
-    // Check if record for today already exists
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    const existingRecord = await HealthRecord.findOne({
-      userId,
-      date: { $gte: today, $lt: tomorrow }
-    });
-
-    let healthRecord;
-
-    if (existingRecord) {
-      // Update existing record
-      Object.assign(existingRecord, recordData);
-      healthRecord = await existingRecord.save();
-    } else {
-      // Create new record
-      healthRecord = new HealthRecord(recordData);
-      await healthRecord.save();
-    }
+    const healthRecord = await updateDailyRecord(userId, { $set: getHealthUpdates(req.body) });
 
     res.status(201).json({
       success: true,
@@ -76,29 +65,7 @@ const getHealthRecords = async (req, res) => {
 const getTodaysRecord = async (req, res) => {
   try {
     const userId = req.user.id;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    let healthRecord = await HealthRecord.findOne({
-      userId,
-      date: { $gte: today, $lt: tomorrow }
-    });
-
-    if (!healthRecord) {
-      // Create a new record for today
-      healthRecord = new HealthRecord({
-        userId,
-        date: new Date(),
-        waterIntake: 0,
-        caloriesConsumed: 0,
-        caloriesBurned: 0,
-        meals: [],
-        exercises: []
-      });
-      await healthRecord.save();
-    }
+    const healthRecord = await updateDailyRecord(userId);
 
     res.json({
       success: true,
@@ -116,29 +83,7 @@ const getTodaysRecord = async (req, res) => {
 const updateTodaysRecord = async (req, res) => {
   try {
     const userId = req.user.id;
-    const updates = req.body;
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    let healthRecord = await HealthRecord.findOne({
-      userId,
-      date: { $gte: today, $lt: tomorrow }
-    });
-
-    if (!healthRecord) {
-      healthRecord = new HealthRecord({
-        userId,
-        date: new Date(),
-        ...updates
-      });
-    } else {
-      Object.assign(healthRecord, updates);
-    }
-
-    await healthRecord.save();
+    const healthRecord = await updateDailyRecord(userId, { $set: getHealthUpdates(req.body) });
 
     res.json({
       success: true,
@@ -151,6 +96,35 @@ const updateTodaysRecord = async (req, res) => {
       message: 'Error updating today\'s record', 
       error: error.message 
     });
+  }
+};
+
+const addWater = async (req, res, next) => {
+  const { amount } = req.body;
+  if (!Number.isInteger(amount) || amount < 1 || amount > 2000) {
+    return res.status(400).json({ message: 'Enter a whole number between 1 and 2000 ml.' });
+  }
+  try {
+    const record = await updateDailyRecord(req.user.id, { $inc: { waterIntake: amount } });
+    res.json({ waterIntake: record.waterIntake });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateDailyTask = async (req, res, next) => {
+  const { task } = req.params;
+  const { completed } = req.body;
+  if (!dailyTasks.includes(task) || typeof completed !== 'boolean') {
+    return res.status(400).json({ message: 'Choose a valid checklist item and completion status.' });
+  }
+
+  try {
+    const operator = completed ? '$addToSet' : '$pull';
+    const record = await updateDailyRecord(req.user.id, { [operator]: { completedTasks: task } });
+    res.json({ completedTasks: record.completedTasks });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -168,26 +142,34 @@ const getDashboardStats = async (req, res) => {
       .sort({ date: -1 })
       .limit(30);
 
-    // Calculate stats
-    const todayRecord = recentRecords.find(record => 
-      record.date.toDateString() === new Date().toDateString()
-    );
+    const { start, end, key } = getDay();
+    const todayRecord = recentRecords.find(record => record.dayKey === key)
+      || recentRecords.find(record => record.date >= start && record.date < end);
 
-    const weekRecords = recentRecords.filter(record => {
-      const weekAgo = new Date();
-      weekAgo.setDate(weekAgo.getDate() - 7);
-      return record.date >= weekAgo;
-    });
+    const weekStart = new Date(start);
+    weekStart.setDate(weekStart.getDate() - 6);
+    const dailyRecords = new Map();
+    for (const record of recentRecords) {
+      if (record.date < weekStart || record.date >= end) continue;
+      const day = getDay(record.date).key;
+      if (record.dayKey === day || !dailyRecords.has(day)) dailyRecords.set(day, record);
+    }
+    const weekRecords = [...dailyRecords.values()];
 
     const stats = {
       today: {
         waterIntake: todayRecord?.waterIntake || 0,
+        completedTasks: todayRecord?.completedTasks || [],
         caloriesConsumed: todayRecord?.caloriesConsumed || 0,
         caloriesBurned: todayRecord?.caloriesBurned || 0,
         mood: todayRecord?.mood || null,
         energyLevel: todayRecord?.energyLevel || null
       },
       weekly: {
+        mealsCheckedOff: weekRecords.reduce((sum, record) => sum +
+          record.completedTasks.filter(task => task !== 'workout').length, 0),
+        workoutsCheckedOff: weekRecords.filter(record => record.completedTasks.includes('workout')).length,
+        waterGoalDays: weekRecords.filter(record => record.waterIntake >= 2000).length,
         avgCaloriesConsumed: weekRecords.length > 0 
           ? Math.round(weekRecords.reduce((sum, r) => sum + (r.caloriesConsumed || 0), 0) / weekRecords.length)
           : 0,
@@ -255,6 +237,8 @@ module.exports = {
   getHealthRecords,
   getTodaysRecord,
   updateTodaysRecord,
+  addWater,
+  updateDailyTask,
   getDashboardStats,
   getProgressChart
 };
