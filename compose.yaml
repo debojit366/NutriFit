@@ -1,0 +1,65 @@
+services:
+  app:
+    image: nutrifit:local
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      FRONTEND_URL: http://localhost:${NUTRIFIT_PORT:-8081}
+      MONGODB_URI: mongodb://mongo:27017/nutrifit
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the Compose environment file}
+      JWT_EXPIRE: 7d
+      TZ: Asia/Kolkata
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${NUTRIFIT_PORT:-8081}:5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/database-status').then(r => r.json()).then(s => { if (!s.connected) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  reminders:
+    image: nutrifit:local
+    command: ["node", "workers/reminders.js"]
+    restart: unless-stopped
+    stop_grace_period: 2m
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/nutrifit
+      REDIS_URL: redis://redis:6379
+      TZ: Asia/Kolkata
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+volumes:
+  mongo-data:
+  redis-data:

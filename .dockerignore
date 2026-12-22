@@ -1,0 +1,12 @@
+.git
+.github
+.agents
+.codex
+.aws
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/.npmrc
+**/npm-debug.log*
+backend/test
