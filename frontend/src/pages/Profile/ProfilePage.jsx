@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { User, Lock, Save, Activity, Settings } from 'lucide-react';
+import { User, Lock, Save, Activity, Settings, LogOut } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
 import { authAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
@@ -32,7 +33,8 @@ const profileFields = user => ({
   });
 
 const ProfilePage = () => {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
   const [profileData, setProfileData] = useState(() => profileFields(user));
@@ -41,6 +43,11 @@ const ProfilePage = () => {
     newPassword: '',
     confirmPassword: ''
   });
+
+  const signOut = () => {
+    logout();
+    navigate('/login');
+  };
 
   const updateProfile = async () => {
     setLoading(true);
@@ -136,95 +143,6 @@ const ProfilePage = () => {
   };
 
   return (
-    // <div className="min-h-screen bg-gray-50 py-8">
-    //   <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-    //     {/* Header */}
-    //     <motion.div
-    //       initial={{ opacity: 0, y: 20 }}
-    //       animate={{ opacity: 1, y: 0 }}
-    //       className="mb-8"
-    //     >
-    //       <div className="flex items-center space-x-4 mb-6">
-    //         <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-    //           <span className="text-2xl font-bold text-white">
-    //             {user?.name?.charAt(0)?.toUpperCase()}
-    //           </span>
-    //         </div>
-    //         <div>
-    //           <h1 className="text-3xl font-bold text-gray-900">{user?.name}</h1>
-    //           <p className="text-gray-600">{user?.email}</p>
-    //           <p className="text-sm text-gray-500">
-    //             Member since {new Date(user?.createdAt).toLocaleDateString()}
-    //           </p>
-    //         </div>
-    //       </div>
-    //     </motion.div>
-
-    //     {/* Tabs */}
-    //     <motion.div
-    //       initial={{ opacity: 0, y: 20 }}
-    //       animate={{ opacity: 1, y: 0 }}
-    //       transition={{ delay: 0.1 }}
-    //     >
-    //       <div className="border-b border-gray-200 mb-8">
-    //         <nav className="-mb-px flex space-x-8">
-    //           <button
-    //             onClick={() => setActiveTab('profile')}
-    //             className={`py-2 px-1 border-b-2 font-medium text-sm ${
-    //               activeTab === 'profile'
-    //                 ? 'border-blue-500 text-blue-600'
-    //                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-    //             }`}
-    //           >
-    //             Profile Information
-    //           </button>
-    //           <button
-    //             onClick={() => setActiveTab('health')}
-    //             className={`py-2 px-1 border-b-2 font-medium text-sm ${
-    //               activeTab === 'health'
-    //                 ? 'border-blue-500 text-blue-600'
-    //                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-    //             }`}
-    //           >
-    //             Health Profile
-    //           </button>
-    //           <button
-    //             onClick={() => setActiveTab('security')}
-    //             className={`py-2 px-1 border-b-2 font-medium text-sm ${
-    //               activeTab === 'security'
-    //                 ? 'border-blue-500 text-blue-600'
-    //                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-    //             }`}
-    //           >
-    //             Security
-    //           </button>
-    //           <button
-    //             onClick={() => setActiveTab('preferences')}
-    //             className={`py-2 px-1 border-b-2 font-medium text-sm ${
-    //               activeTab === 'preferences'
-    //                 ? 'border-blue-500 text-blue-600'
-    //                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-    //             }`}
-    //           >
-    //             Preferences
-    //           </button>
-    //         </nav>
-    //       </div>
-
-    //       {/* Tab Content */}
-    //       {activeTab === 'profile' && (
-    //         <motion.div
-    //           initial={{ opacity: 0, x: 20 }}
-    //           animate={{ opacity: 1, x: 0 }}
-    //         >
-    //           <Card>
-    //             <div className="flex items-center justify-between mb-6">
-    //               <h3 className="text-lg font-semibold text-gray-900">Basic Information</h3>
-    //               <User className="w-6 h-6 text-blue-500" />
-    //             </div>
-
-    //             <div className="space-y-6">
-    //               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
   <div className="min-h-screen bg-gray-50 py-4 md:py-8">
       <div className="max-w-4xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
         {/* Responsive Header */}
@@ -246,6 +164,10 @@ const ProfilePage = () => {
                 Member since {new Date(user?.createdAt).toLocaleDateString()}
               </p>
             </div>
+            <Button variant="outline" className="sm:ml-auto" onClick={signOut}>
+              <LogOut size={18} aria-hidden="true" className="mr-2" />
+              Sign out
+            </Button>
           </div>
         </motion.div>
 
@@ -361,15 +283,6 @@ const ProfilePage = () => {
                   </div>
 
 
-{/* 
-                  <Button onClick={updateProfile} loading={loading}>
-                    <Save className="w-5 h-5 mr-2" />
-                    Save Changes
-                  </Button>
-                </div>
-              </Card>
-            </motion.div>
-          )} */}
 
           
                <Button onClick={updateProfile} loading={loading} className="w-full sm:w-auto">
@@ -389,15 +302,6 @@ const ProfilePage = () => {
               className="space-y-6"
             > */}
               {/* Basic Health Info */}
-              {/* <Card>
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-lg font-semibold text-gray-900">Health Metrics</h3>
-                  <Activity className="w-6 h-6 text-green-500" />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-
- */}
      {activeTab === 'health' && (
    <motion.div
               initial={{ opacity: 0, x: 20 }}
@@ -502,8 +406,6 @@ const ProfilePage = () => {
                   </div>
                 )}
 
-                {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                 */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
             
                   <div>
@@ -553,9 +455,7 @@ const ProfilePage = () => {
 
               {/* Lifestyle & Preferences */}
               <Card>
-                {/* <h3 className="text-lg font-semibold text-gray-900 mb-6">Lifestyle & Preferences</h3> */}
      <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-4 md:mb-6">Lifestyle & Preferences</h3>
-                {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6"> */}
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 mb-4 md:mb-6">
                   <div>
@@ -606,18 +506,11 @@ const ProfilePage = () => {
                 </div>
 
                 {/* Health Conditions */}
-                {/* <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
-                    Health Conditions
-                  </label> */}
  <div className="mb-4 md:mb-6">
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Health Conditions
                   </label>
 
-                  {/* <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {healthConditions.map((condition) => (
-                      <label key={condition} className="flex items-center"> */}
                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 md:gap-3">
                     {healthConditions.map((condition) => (
                       <label key={condition} className="flex items-center text-sm">
@@ -636,13 +529,6 @@ const ProfilePage = () => {
                 </div>
 
                 {/* Dietary Restrictions */}
-                {/* <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
-                    Dietary Restrictions
-                  </label>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {dietaryRestrictions.map((restriction) => (
-                      <label key={restriction} className="flex items-center"> */}
                        
                             <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -665,13 +551,6 @@ const ProfilePage = () => {
                   </div>
                 </div>
               </Card>
-{/* 
-              <Button onClick={updateProfile} loading={loading}>
-                <Save className="w-5 h-5 mr-2" />
-                Save Health Profile
-              </Button>
-            </motion.div>
-          )} */}
              <Button onClick={updateProfile} loading={loading} className="w-full sm:w-auto">
                 <Save className="w-4 h-4 md:w-5 md:h-5 mr-2" />
                 Save Health Profile

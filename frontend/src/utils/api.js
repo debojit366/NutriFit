@@ -55,8 +55,6 @@ api.interceptors.response.use(
   }
 );
 
-export default api;
-
 // Auth API
 export const authAPI = {
   register: (data) => api.post('/auth/register', data),
@@ -68,13 +66,12 @@ export const authAPI = {
 
 // Diet API
 export const dietAPI = {
+  createPlan: (data) => api.post('/diet', data),
   swapMeals: (id, data) => api.post(`/diet/${id}/swap-meals`, data),
   generatePlan: (data) => api.post('/diet/generate', data),
   getPlans: (params) => api.get('/diet', { params }),
   getPlan: (id) => api.get(`/diet/${id}`),
-  updatePlan: (id, data) => api.put(`/diet/${id}`, data),
   deletePlan: (id) => api.delete(`/diet/${id}`),
-  addFeedback: (id, data) => api.post(`/diet/${id}/feedback`, data),
 };
 
 // Exercise API
@@ -83,22 +80,18 @@ export const exerciseAPI = {
   createPlan: (data) => api.post('/exercise/create', data),
   getPlans: (params) => api.get('/exercise', { params }),
   getPlan: (id) => api.get(`/exercise/${id}`),
-  updatePlan: (id, data) => api.put(`/exercise/${id}`, data),
   deletePlan: (id) => api.delete(`/exercise/${id}`),
   logProgress: (id, data) => api.post(`/exercise/${id}/progress`, data),
-  getLibrary: (params) => api.get('/exercise/library', { params }),
 };
 
 // Health API
 export const healthAPI = {
-  createRecord: (data) => api.post('/health/records', data),
   getRecords: (params) => api.get('/health/records', { params }),
   getTodaysRecord: () => api.get('/health/today'),
   updateTodaysRecord: (data) => api.put('/health/today', data),
   addWater: (amount) => api.post('/health/today/water', { amount }),
   updateDailyTask: (task, completed) => api.put(`/health/today/tasks/${task}`, { completed }),
   getDashboardStats: () => api.get('/health/dashboard'),
-  getProgressChart: (params) => api.get('/health/progress', { params }),
 };
 
 // Chat API
@@ -123,7 +116,6 @@ export const reminderAPI = {
 export const adminAPI = {
   getDashboardStats: () => api.get('/admin/dashboard'),
   getAllUsers: (params) => api.get('/admin/users', { params }),
-  getUserDetails: (id) => api.get(`/admin/users/${id}`),
   updateUserStatus: (id, data) => api.put(`/admin/users/${id}/status`, data),
   deleteUser: (id) => api.delete(`/admin/users/${id}`),
   getSystemHealth: () => api.get('/admin/system-health'),

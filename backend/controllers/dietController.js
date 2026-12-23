@@ -126,12 +126,59 @@ const generateDietPlan = async (req, res) => {
 };
 
 // Helper function to calculate daily totals
+const mealSlots = ['breakfast', 'midMorningSnack', 'lunch', 'eveningSnack', 'dinner'];
+
 function calculateDayTotal(day, nutrient) {
-  const meals = ['breakfast', 'midMorningSnack', 'lunch', 'eveningSnack', 'dinner'];
-  return meals.reduce((total, meal) => {
+  return mealSlots.reduce((total, meal) => {
     return total + (day[meal]?.[nutrient] || 0);
   }, 0);
 }
+
+const createCustomDietPlan = async (req, res) => {
+  const { planName, description = '', weeklyPlan } = req.body ?? {};
+  if (typeof planName !== 'string' || !planName.trim() || planName.trim().length > 100 ||
+      typeof description !== 'string' || description.length > 1000 ||
+      !Array.isArray(weeklyPlan) || weeklyPlan.length < 1 || weeklyPlan.length > 7) {
+    return res.status(400).json({ message: 'Enter a plan name and add between one and seven days.' });
+  }
+
+  const nutrients = ['calories', 'protein', 'carbs', 'fat'];
+  const days = [];
+  for (const [index, input] of weeklyPlan.entries()) {
+    const day = { day: String(index + 1) };
+    for (const slot of mealSlots) {
+      const meal = input?.[slot];
+      if (meal == null) continue;
+      if (typeof meal.name !== 'string' || !meal.name.trim() || meal.name.trim().length > 120 ||
+          nutrients.some(key => !Number.isFinite(meal[key]) || meal[key] < 0 || meal[key] > 100000)) {
+        return res.status(400).json({ message: `Day ${index + 1} has an invalid meal name or nutrition value.` });
+      }
+      day[slot] = { name: meal.name.trim() };
+      for (const key of nutrients) day[slot][key] = meal[key];
+    }
+    if (!mealSlots.some(slot => day[slot])) {
+      return res.status(400).json({ message: `Add at least one meal to day ${index + 1}.` });
+    }
+    for (const key of nutrients) {
+      day[`total${key[0].toUpperCase()}${key.slice(1)}`] = calculateDayTotal(day, key);
+    }
+    days.push(day);
+  }
+
+  const dietPlan = await DietPlan.create({
+    userId: req.user.id,
+    planName: planName.trim(),
+    description: description.trim(),
+    duration: days.length,
+    weeklyPlan: days,
+    generatedBy: 'Custom',
+    targetCalories: Math.round(days.reduce((sum, day) => sum + day.totalCalories, 0) / days.length),
+    targetProtein: Math.round(days.reduce((sum, day) => sum + day.totalProtein, 0) / days.length),
+    targetCarbs: Math.round(days.reduce((sum, day) => sum + day.totalCarbs, 0) / days.length),
+    targetFat: Math.round(days.reduce((sum, day) => sum + day.totalFat, 0) / days.length)
+  });
+  return res.status(201).json({ success: true, dietPlan });
+};
 
 const getDietPlans = async (req, res) => {
   try {
@@ -325,6 +372,7 @@ const addFeedback = async (req, res) => {
 };
 
 module.exports = {
+  createCustomDietPlan,
   generateDietPlan,
   getDietPlans,
   getDietPlan,

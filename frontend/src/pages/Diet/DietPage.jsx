@@ -1,5 +1,6 @@
 import GroceryCheck from './GroceryCheck';
 import MealSwap from './MealSwap';
+import CustomDietPlan from './CustomDietPlan';
 import { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -217,7 +218,7 @@ const DietList = () => {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex justify-between items-center mb-8"
+          className="flex flex-wrap justify-between items-center gap-4 mb-8"
         >
           <div>
             <h1 className="text-3xl font-bold text-gray-900 flex items-center">
@@ -225,9 +226,13 @@ const DietList = () => {
               Diet Plans
             </h1>
             <p className="text-gray-600 mt-2">
-              AI-powered personalized nutrition plans for your health goals
+              Generate a diet plan or build your own.
             </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <Link to="/diet/new" className="inline-flex items-center rounded-lg border border-green-700 px-4 py-2 font-medium text-green-800 hover:bg-green-50">
+            Create Custom Plan
+          </Link>
           <Button
             onClick={generateNewPlan}
             loading={generating}
@@ -236,6 +241,7 @@ const DietList = () => {
             <Plus className="w-5 h-5 mr-2" />
             Generate New Plan
           </Button>
+          </div>
         </motion.div>
 
         {/* Plans Grid */}
@@ -682,6 +688,7 @@ const DietPage = () => {
   return (
     <Routes>
       <Route index element={<DietList />} />
+      <Route path="new" element={<CustomDietPlan />} />
       <Route path=":planId" element={<DietPlanDetail />} />
     </Routes>
   );

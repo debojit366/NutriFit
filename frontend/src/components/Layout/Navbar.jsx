@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
-  Activity, Bell, Dumbbell, LayoutGrid, Leaf, LogOut, Menu, MessageCircle,
-  Settings, Shield, Utensils, X
+  Activity, Bell, Dumbbell, LayoutGrid, Leaf, Menu, MessageCircle, Shield, Utensils, X
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 
@@ -15,23 +14,15 @@ const navigation = [
   { label: 'Assistant', href: '/chat', icon: MessageCircle }
 ];
 const admin = { label: 'Admin', href: '/admin', icon: Shield };
-const profile = { label: 'Profile', href: '/profile', icon: Settings };
-
 export default function Navbar() {
   const [menuLocation, setMenuLocation] = useState(null);
-  const { user, logout, isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const open = menuLocation === location.key;
-  const links = isAdmin ? [...navigation, admin, profile] : [...navigation, profile];
-  const page = links.find(link => location.pathname === link.href ||
+  const links = isAdmin ? [...navigation, admin] : navigation;
+  const page = location.pathname === '/profile' ? 'Profile' : links.find(link => location.pathname === link.href ||
     location.pathname.startsWith(link.href + '/'))?.label ?? 'NutriFit';
   const initial = user?.name?.trim().charAt(0).toUpperCase() || 'N';
-
-  const signOut = () => {
-    logout();
-    navigate('/login');
-  };
 
   return (
     <>
@@ -44,7 +35,8 @@ export default function Navbar() {
         <span className="workspace-page">{page}</span>
         <div className="workspace-header-actions">
           <Link className="icon-button" to="/reminders" aria-label="Reminders"><Bell size={19} /></Link>
-          <Link className="workspace-avatar" to="/profile" aria-label="Your profile">{initial}</Link>
+          <NavLink className="workspace-avatar" to="/profile" aria-label="Your profile"
+            onClick={() => setMenuLocation(null)}>{initial}</NavLink>
         </div>
       </header>
       <aside className={open ? 'workspace-sidebar is-open' : 'workspace-sidebar'}
@@ -66,15 +58,6 @@ export default function Navbar() {
             </NavLink>
           ))}
         </nav>
-        <div className="workspace-account">
-          <Link to="/profile" className="workspace-account-link" onClick={() => setMenuLocation(null)}>
-            <span className="workspace-avatar" aria-hidden="true">{initial}</span>
-            <span>{user?.name || 'My account'}</span>
-          </Link>
-          <button type="button" className="icon-button" onClick={signOut} aria-label="Sign out">
-            <LogOut size={18} />
-          </button>
-        </div>
       </aside>
     </>
   );
