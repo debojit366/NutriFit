@@ -7,6 +7,7 @@ services:
       PORT: 5000
       FRONTEND_URL: http://localhost:${NUTRIFIT_PORT:-8081}
       MONGODB_URI: mongodb://mongo:27017/nutrifit
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the Compose environment file}
       JWT_EXPIRE: 7d
       TZ: Asia/Kolkata

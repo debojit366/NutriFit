@@ -47,7 +47,7 @@ const reminderSchema = new mongoose.Schema({
 
 // Index for user reminder queries
 reminderSchema.index({ userId: 1, isActive: 1 });
-// Critical: used by the cron job every minute — must be indexed
+// Used when reconciling scheduled reminders.
 reminderSchema.index({ nextScheduled: 1, isActive: 1 });
 
 module.exports = mongoose.model('Reminder', reminderSchema);

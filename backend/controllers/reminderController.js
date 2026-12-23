@@ -2,6 +2,7 @@ const Reminder = require('../models/Reminder');
 const User = require('../models/User');
 const emailService = require('../utils/emailService');
 const { calculateNextScheduled, timeZone } = require('../utils/reminderSchedule');
+const { scheduleSavedReminder } = require('../utils/reminderQueue');
 
 const createReminder = async (req, res) => {
   try {
@@ -26,6 +27,7 @@ const createReminder = async (req, res) => {
     reminder.scheduleVersion = 1;
 
     await reminder.save();
+    await scheduleSavedReminder(reminder);
 
     res.status(201).json({
       success: true,
@@ -87,6 +89,7 @@ const updateReminder = async (req, res) => {
       reminder.scheduleVersion = 1;
     }
     await reminder.save();
+    await scheduleSavedReminder(reminder);
 
     res.json({
       success: true,
@@ -174,6 +177,7 @@ const snoozeReminder = async (req, res, next) => {
     if (!reminder) {
       return res.status(409).json({ message: 'This reminder is unavailable to snooze. Try again after delivery or re-enable it.' });
     }
+    await scheduleSavedReminder(reminder);
     res.json({ reminder });
   } catch (error) {
     next(error);

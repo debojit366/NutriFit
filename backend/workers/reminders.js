@@ -3,10 +3,10 @@ require('dotenv').config();
 const { Queue, Worker } = require('bullmq');
 const Redis = require('ioredis');
 const mongoose = require('mongoose');
-const { checkAndSendReminders } = require('./checkAndSendReminders');
+const { deliverReminder, reconcileReminders } = require('./deliverReminder');
+const { queueName, deliveryJob } = require('../utils/reminderQueue');
 
-const queueName = 'nutrifit-reminders';
-const jobName = 'check-due-reminders';
+const reconciliationInterval = 15 * 60_000;
 
 async function startWorker() {
   if (!process.env.MONGODB_URI || !process.env.REDIS_URL) {
@@ -19,32 +19,23 @@ async function startWorker() {
   });
   connection.on('error', error => console.error('Reminder Redis connection:', error.message));
 
+  let queue;
   let worker;
   try {
     await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     await connection.connect();
 
-    const queue = new Queue(queueName, { connection });
-    try {
-      await queue.setGlobalConcurrency(1);
-      await queue.upsertJobScheduler(jobName, { every: 60_000 }, {
-        name: jobName,
-        opts: {
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: { count: 100 },
-          removeOnFail: { count: 100 }
-        }
-      });
-    } finally {
-      await queue.close();
-    }
+    queue = new Queue(queueName, { connection });
+    queue.on('error', error => console.error('Reminder queue:', error.message));
+    await queue.setGlobalConcurrency(1);
+    await queue.removeJobScheduler('check-due-reminders');
 
-    worker = new Worker(queueName, async () => {
+    worker = new Worker(queueName, async (job, token) => {
+      if (job.name !== deliveryJob) return;
       if (mongoose.connection.readyState !== 1) {
         throw new Error('MongoDB is unavailable.');
       }
-      await checkAndSendReminders();
+      await deliverReminder(job, token, queue);
     }, { connection });
     worker.on('error', error => console.error('Reminder worker:', error.message));
     worker.on('failed', (job, error) => {
@@ -54,6 +45,7 @@ async function startWorker() {
   } catch (error) {
     try {
       await worker?.close();
+      await queue?.close();
     } finally {
       connection.disconnect();
       await mongoose.disconnect();
@@ -61,12 +53,24 @@ async function startWorker() {
     throw error;
   }
 
+  let reconciliation;
+  const reconcile = () => {
+    reconciliation ??= reconcileReminders(queue)
+      .catch(error => console.error('Reminder reconciliation failed:', error.message))
+      .finally(() => { reconciliation = undefined; });
+  };
+  reconcile();
+  const timer = setInterval(reconcile, reconciliationInterval);
+
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
+    clearInterval(timer);
     try {
       await worker.close();
+      await reconciliation;
+      await queue.close();
     } finally {
       connection.disconnect();
       await mongoose.disconnect();

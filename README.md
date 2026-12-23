@@ -64,7 +64,7 @@ Email reminders use a BullMQ queue backed by Redis. The worker can run independe
    npm run worker:reminders
    ```
 
-The worker registers a single recurring poll every minute. MongoDB remains the source of truth for each reminder and its next delivery time. After downtime, the worker checks for due reminders when it resumes. Deploy the worker alongside the API to deliver scheduled emails, and use a separate Redis database or instance for each environment.
+Set the same `MONGODB_URI` and `REDIS_URL` on the API and worker. The API queues a delayed job when an email reminder is created, edited, or snoozed. At delivery time the worker checks that the reminder is still enabled and due at the job's scheduled time. After a send, it stores and queues the next occurrence. The worker rebuilds missing jobs from MongoDB on startup and every 15 minutes, including after Redis data loss. Use a separate Redis database or instance for each environment.
 
 ## Tracking and reminders
 
