@@ -3,6 +3,8 @@ import { toast } from 'react-hot-toast';
 
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+export const SESSION_EXPIRED_EVENT = 'nutrifit:session-expired';
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,  
@@ -29,13 +31,20 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error.config?.url === '/auth/login') {
+      return Promise.reject(error);
+    }
+
     const message = error.response?.data?.message || 'An error occurred';
     
     if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
-      toast.error('Session expired. Please login again.');
+      const token = localStorage.getItem('token');
+      if (token && error.config?.headers?.Authorization === `Bearer ${token}`) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        toast.error('Session expired. Please login again.');
+      }
     } else if (error.response?.status >= 500) {
       toast.error('Server error. Please try again later.');
     } else {

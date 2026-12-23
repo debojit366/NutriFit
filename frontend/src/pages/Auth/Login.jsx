@@ -10,7 +10,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login, isAuthenticated } = useAuth();
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const { register, handleSubmit, setError, formState: { errors } } = useForm();
 
   if (isAuthenticated) return <Navigate to="/dashboard" replace />;
 
@@ -18,6 +18,17 @@ export default function Login() {
     setLoading(true);
     try {
       await login(data);
+    } catch (error) {
+      const { status, data: response } = error.response ?? {};
+      let message = 'Unable to sign in. Please try again.';
+
+      if (status === 429) {
+        message = 'Too many sign-in attempts. Please try again in 15 minutes.';
+      } else if (status >= 400 && status < 500 && typeof response?.message === 'string') {
+        message = response.message;
+      }
+
+      setError('root.login', { message });
     } finally {
       setLoading(false);
     }
@@ -59,10 +70,13 @@ export default function Login() {
               </div>
               {errors.password && <p id="login-password-error" className="auth-error" role="alert">{errors.password.message}</p>}
             </div>
-            <Button type="submit" size="lg" loading={loading} className="mt-1 w-full">Sign in</Button>
+            <Button type="submit" size="lg" disabled={loading} aria-busy={loading} className="mt-1 w-full">
+              Sign in
+            </Button>
+            <p className="auth-error mt-0 min-h-5" role="alert">{errors.root?.login?.message}</p>
           </form>
 
-          <p className="mt-7 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-gray-600">
             New to NutriFit? <Link to="/register" className="font-semibold text-green-800 hover:underline">Create an account</Link>
           </p>
         </div>
