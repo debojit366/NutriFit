@@ -13,6 +13,17 @@ const healthRecordSchema = new mongoose.Schema({
   },
   dayKey: String,
   completedTasks: [String],
+  steps: {
+    type: Number,
+    min: 0,
+    validate: Number.isInteger
+  },
+  activeMinutes: {
+    type: Number,
+    min: 0,
+    max: 1440,
+    validate: Number.isInteger
+  },
   weight: Number,
   bodyFat: Number,
   muscleMass: Number,

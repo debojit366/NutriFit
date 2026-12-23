@@ -1,54 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Activity, Heart, Droplets, Scale, TrendingUp, Plus, Save, Moon, Zap, ArrowUp, ArrowDown, Info } from 'lucide-react';
+import { Activity, Footprints, Timer, Heart, Droplets, Scale, TrendingUp, Plus, Save, Moon, Zap, ArrowUp, ArrowDown, Info } from 'lucide-react';
 import { healthAPI } from '../../utils/api';
 import Button from '../../components/UI/Button';
 import Card from '../../components/UI/Card';
 import StatCard from '../../components/UI/StatCard';
 import LoadingSpinner from '../../components/UI/LoadingSpinner';
 import { toast } from 'react-hot-toast';
-import { format } from 'date-fns';
-import { Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Area, ComposedChart, Legend } from 'recharts';
+import HealthHistory from './HealthHistory';
+import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 
 // Custom components
-const ProgressRing = ({ progress, size = 80, strokeWidth = 8, color = 'blue' }) => {
-  const radius = (size - strokeWidth) / 2;
-  const circumference = radius * 2 * Math.PI;
-  const strokeDashoffset = circumference - (progress / 100) * circumference;
-
-  return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg className="transform -rotate-90" width={size} height={size}>
-        <circle
-          className="text-gray-200"
-          strokeWidth={strokeWidth}
-          stroke="currentColor"
-          fill="transparent"
-          r={radius}
-          cx={size / 2}
-          cy={size / 2}
-        />
-        <circle
-          className={`text-${color}-500 transition-all duration-1000 ease-in-out`}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          strokeLinecap="round"
-          stroke="currentColor"
-          fill="transparent"
-          r={radius}
-          cx={size / 2}
-          cy={size / 2}
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-2xl font-bold">{Math.round(progress)}%</span>
-      </div>
-    </div>
-  );
-};
-
 const WaterBottleProgress = ({ progress, onClick }) => {
   const waveOffset = 100 - Math.min(progress, 100);
   
@@ -116,12 +79,21 @@ const HealthInsight = ({ title, value, target, icon: Icon, color, trend }) => {
   );
 };
 
+const dailyTrackers = [
+  { field: 'steps', label: 'Steps', unit: 'steps', min: 0, step: 1, icon: Footprints, color: 'metric-green' },
+  { field: 'sleepHours', label: 'Sleep', unit: 'hours', min: 0, max: 24, step: 0.1, icon: Moon, color: 'metric-lilac' },
+  { field: 'activeMinutes', label: 'Active minutes', unit: 'min', min: 0, max: 1440, step: 1, icon: Timer, color: 'metric-peach' },
+  { field: 'weight', label: 'Weight', unit: 'kg', min: 1, step: 0.1, icon: Scale, color: 'metric-blue' }
+];
+
 const HealthDashboard = () => {
   const [todaysRecord, setTodaysRecord] = useState(null);
-  const [chartData, setChartData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingWater, setSavingWater] = useState(false);
+  const [savingTracker, setSavingTracker] = useState(null);
   const [formData, setFormData] = useState({
+    steps: '',
+    activeMinutes: '',
     weight: '',
     caloriesConsumed: '',
     caloriesBurned: '',
@@ -132,23 +104,20 @@ const HealthDashboard = () => {
     notes: ''
   });
 
-  const [selectedMetric, setSelectedMetric] = useState('weight');
 
   const loadHealthData = () => {
-    return Promise.all([
-      healthAPI.getTodaysRecord(),
-      healthAPI.getProgressChart({ metric: 'weight', days: 30 })
-    ]).then(([todayRes, chartRes]) => {
+    return healthAPI.getTodaysRecord().then(todayRes => {
       setTodaysRecord(todayRes.data.healthRecord);
-      setChartData(chartRes.data.chartData);
 
       // Set form data from today's record
       const record = todayRes.data.healthRecord;
       setFormData({
+        steps: record.steps ?? '',
+        activeMinutes: record.activeMinutes ?? '',
         weight: record.weight || '',
         caloriesConsumed: record.caloriesConsumed || '',
         caloriesBurned: record.caloriesBurned || '',
-        sleepHours: record.sleepHours || '',
+        sleepHours: record.sleepHours ?? '',
         mood: record.mood || '',
         energyLevel: record.energyLevel || '',
         stressLevel: record.stressLevel || '',
@@ -166,11 +135,17 @@ const HealthDashboard = () => {
   }, []);
 
   const saveRecord = async () => {
+    const steps = Number(formData.steps);
+    if (!Number.isInteger(steps) || steps < 0) {
+      toast.error('Enter steps as a non-negative whole number.');
+      return;
+    }
+    setSavingTracker('daily-form');
     try {
       const dataToSave = {};
       Object.keys(formData).forEach(key => {
         if (formData[key] !== '') {
-          if (['weight', 'caloriesConsumed', 'caloriesBurned', 'sleepHours', 'energyLevel', 'stressLevel'].includes(key)) {
+          if (['steps', 'activeMinutes', 'weight', 'caloriesConsumed', 'caloriesBurned', 'sleepHours', 'energyLevel', 'stressLevel'].includes(key)) {
             dataToSave[key] = parseFloat(formData[key]) || 0;
           } else {
             dataToSave[key] = formData[key];
@@ -180,9 +155,28 @@ const HealthDashboard = () => {
 
       await healthAPI.updateTodaysRecord(dataToSave);
       toast.success('Health record updated successfully!');
-      loadHealthData();
+      await loadHealthData();
     } catch {
       toast.error('Failed to update health record');
+    } finally {
+      setSavingTracker(null);
+    }
+  };
+
+  const saveTracker = async (event, tracker) => {
+    event.preventDefault();
+    const field = tracker.field;
+    setSavingTracker(field);
+    try {
+      const { data } = await healthAPI.updateTodaysRecord({ [field]: Number(formData[field]) });
+      const savedValue = data.healthRecord[field];
+      setTodaysRecord(previous => ({ ...previous, [field]: savedValue }));
+      setFormData(previous => ({ ...previous, [field]: savedValue }));
+      toast.success(tracker.label + ' saved.');
+    } catch {
+      toast.error('Could not save ' + tracker.label.toLowerCase() + '.');
+    } finally {
+      setSavingTracker(null);
     }
   };
 
@@ -227,12 +221,6 @@ const HealthDashboard = () => {
               Your personal health metrics and insights
             </p>
           </div>
-          <div className="text-center">
-            <div className="bg-white p-3 rounded-lg shadow-sm">
-              <div className="text-xs font-medium text-gray-600 mb-1">Health Score</div>
-              <ProgressRing progress={85} color="green" />
-            </div>
-          </div>
         </motion.div>
 
         {/* Quick Stats Grid */}
@@ -243,9 +231,9 @@ const HealthDashboard = () => {
           className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"
         >
           <StatCard
-            title="Weight Trend"
+            title="Weight today"
             value={todaysRecord?.weight ? `${todaysRecord.weight}kg` : 'Not logged'}
-            trend={-0.5}
+
             icon={Scale}
             color="purple"
           />
@@ -264,13 +252,48 @@ const HealthDashboard = () => {
             color="orange"
           />
           <StatCard
-            title="Sleep Quality"
+            title="Sleep duration"
             value={todaysRecord?.sleepHours ? `${todaysRecord.sleepHours}h` : 'Not logged'}
-            rating={4.5}
+
             icon={Moon}
             color="indigo"
           />
         </motion.div>
+
+        <section aria-labelledby="daily-trackers-heading" className="my-5">
+          <h2 id="daily-trackers-heading" className="section-heading mb-3">Daily trackers</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {dailyTrackers.map(({ icon: Icon, ...tracker }) => {
+              const logged = todaysRecord?.[tracker.field];
+              return (
+                <Card key={tracker.field} padding="p-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className={'metric-icon ' + tracker.color}><Icon size={19} aria-hidden="true" /></span>
+                    <h3 className="font-semibold">{tracker.label}</h3>
+                  </div>
+                  <p className="mt-3 text-lg font-semibold tabular-nums">
+                    {logged == null ? 'Not logged' : logged.toLocaleString() + ' ' + tracker.unit}
+                  </p>
+                  <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={event => saveTracker(event, tracker)}>
+                    <label className="min-w-20 flex-1 text-xs font-medium text-gray-700">
+                      Today's {tracker.label.toLowerCase()} ({tracker.unit})
+                      <input type="number" required min={tracker.min} max={tracker.max} step={tracker.step}
+                        value={formData[tracker.field]}
+                        disabled={savingTracker !== null}
+                        onChange={event => setFormData(previous => ({ ...previous, [tracker.field]: event.target.value }))}
+                        className="mt-1 w-full rounded-lg border border-gray-300 p-2 text-sm" />
+                    </label>
+                    <Button type="submit" size="sm" aria-label={'Save ' + tracker.label.toLowerCase()}
+                      disabled={savingTracker !== null && savingTracker !== tracker.field}
+                      loading={savingTracker === tracker.field}>
+                      Save
+                    </Button>
+                  </form>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Main Content Area */}
@@ -331,84 +354,7 @@ const HealthDashboard = () => {
               </Card>
             </motion.div>
 
-            {/* Health Metrics Dashboard */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-            >
-              <Card className="p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-base font-semibold text-gray-900">Health Metrics</h3>
-                  <div className="flex space-x-1">
-                    <Button 
-                      size="xs" 
-                      variant={selectedMetric === 'weight' ? 'default' : 'outline'}
-                      onClick={() => setSelectedMetric('weight')}
-                    >
-                      Weight
-                    </Button>
-                    <Button 
-                      size="xs" 
-                      variant={selectedMetric === 'calories' ? 'default' : 'outline'}
-                      onClick={() => setSelectedMetric('calories')}
-                    >
-                      Calories
-                    </Button>
-                    <Button 
-                      size="xs" 
-                      variant={selectedMetric === 'sleep' ? 'default' : 'outline'}
-                      onClick={() => setSelectedMetric('sleep')}
-                    >
-                      Sleep
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={chartData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis 
-                        dataKey="date" 
-                        tickFormatter={(value) => format(new Date(value), 'MMM dd')}
-                      />
-                      <YAxis />
-                      <Tooltip 
-                        labelFormatter={(value) => format(new Date(value), 'MMM dd, yyyy')}
-                      />
-                      <Legend />
-                      {selectedMetric === 'weight' && (
-                        <Line 
-                          type="monotone" 
-                          dataKey="value" 
-                          name="Weight (kg)"
-                          stroke="#8B5CF6" 
-                          strokeWidth={2}
-                          dot={{ fill: '#8B5CF6', strokeWidth: 2, r: 4 }}
-                        />
-                      )}
-                      {selectedMetric === 'calories' && (
-                        <>
-                          <Bar dataKey="caloriesConsumed" name="Calories In" fill="#10B981" />
-                          <Bar dataKey="caloriesBurned" name="Calories Out" fill="#EF4444" />
-                        </>
-                      )}
-                      {selectedMetric === 'sleep' && (
-                        <Area
-                          type="monotone"
-                          dataKey="sleepHours"
-                          name="Sleep (hours)"
-                          fill="#6366F1"
-                          stroke="#4F46E5"
-                          fillOpacity={0.3}
-                        />
-                      )}
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
-            </motion.div>
+            <HealthHistory refreshKey={todaysRecord} />
 
             {/* Wellness Radar */}
             <motion.div
@@ -492,7 +438,7 @@ const HealthDashboard = () => {
                     target="10,000"
                     icon={Activity}
                     color="green"
-                    trend={5}
+
                   />
                   <HealthInsight
                     title="Active Minutes"
@@ -500,7 +446,7 @@ const HealthDashboard = () => {
                     target="60"
                     icon={Zap}
                     color="orange"
-                    trend={-10}
+
                   />
                   <HealthInsight
                     title="Heart Rate"
@@ -508,7 +454,7 @@ const HealthDashboard = () => {
                     target="70"
                     icon={Heart}
                     color="red"
-                    trend={-2}
+
                   />
                 </div>
               </Card>
@@ -644,7 +590,7 @@ const HealthDashboard = () => {
                 </div>
 
                 <div className="flex items-center justify-between mt-3">
-                  <Button onClick={saveRecord} className="w-full">
+                  <Button onClick={saveRecord} className="w-full" disabled={savingTracker !== null} loading={savingTracker === 'daily-form'}>
                     <Save className="w-5 h-5 mr-2" />
                     Save Today's Data
                   </Button>

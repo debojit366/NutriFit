@@ -3,7 +3,7 @@ const User = require('../models/User');
 const { getDay, updateDailyRecord } = require('../utils/todaysHealthRecord');
 
 const editableFields = [
-  'weight', 'bodyFat', 'muscleMass', 'waterIntake', 'caloriesConsumed', 'caloriesBurned',
+  'steps', 'activeMinutes', 'weight', 'bodyFat', 'muscleMass', 'waterIntake', 'caloriesConsumed', 'caloriesBurned',
   'sleepHours', 'mood', 'energyLevel', 'stressLevel', 'meals', 'exercises', 'vitals', 'notes'
 ];
 const dailyTasks = ['breakfast', 'lunch', 'dinner', 'workout'];
@@ -35,7 +35,12 @@ const createHealthRecord = async (req, res) => {
 const getHealthRecords = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { startDate, endDate, limit = 30 } = req.query;
+    const { startDate, endDate, days, limit = 30 } = req.query;
+    const count = Number(limit);
+    if (!Number.isInteger(count) || count < 1 || count > 90 ||
+        (days !== undefined && !['7', '30', '90'].includes(days))) {
+      return res.status(400).json({ message: 'Choose a supported history range and a limit from 1 to 90.' });
+    }
 
     let query = { userId };
 
@@ -45,9 +50,20 @@ const getHealthRecords = async (req, res) => {
       if (endDate) query.date.$lte = new Date(endDate);
     }
 
-    const healthRecords = await HealthRecord.find(query)
-      .sort({ date: -1 })
-      .limit(parseInt(limit));
+    if (days !== undefined) {
+      const { start, end } = getDay();
+      start.setDate(start.getDate() - (Number(days) - 1));
+      query.date = { $gte: start, $lt: end };
+    }
+
+    const records = await HealthRecord.find(query)
+      .sort({ date: -1, _id: -1 })
+      .limit(count)
+      .lean();
+    const healthRecords = records.map(record => ({
+      ...record,
+      logDate: record.date.toLocaleDateString('sv-SE')
+    }));
 
     res.json({
       success: true,
